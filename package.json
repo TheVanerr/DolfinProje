@@ -1,0 +1,6 @@
+{
+  "name": "dolfin-proje",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test" }
+}

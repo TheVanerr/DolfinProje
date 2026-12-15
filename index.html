@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <title>Dolfin Proje</title>
+  <meta name="theme-color" content="#1b1e25">
+  <meta name="apple-mobile-web-app-title" content="Dolfin Proje">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/simge.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/simge-180.png">
+  <link rel="stylesheet" href="css/stil.css">
+</head>
+<body>
+  <header class="ust">
+    <a class="ust-logo" href="#/" aria-label="Projeler"><img src="assets/dolfin.png" alt="Dolfin" width="112" height="40"></a>
+    <div class="ust-baslik"><strong>Proje</strong><span>Toplantı kararları ve fotoğraflar</span></div>
+    <button type="button" class="durum" id="durum"></button>
+  </header>
+  <div id="serit" class="serit" hidden></div>
+  <main id="sayfa"></main>
+  <div id="pencereler"></div>
+  <div id="bakici" class="bakici" hidden></div>
+  <div id="bildirim" class="bildirim" role="status" hidden></div>
+  <noscript>Bu uygulama için JavaScript gerekli.</noscript>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
