@@ -1,6 +1,6 @@
 /* Kapıyı (kapi/Kod.gs) Google olmadan çalıştırır: Apps Script hizmetleri, GitHub ve Drive bellekte taklit edilir.
    Taklit, gerçeğin kapıyı bozabilecek kurallarını uygular: baytlar imzalıdır (-128…127), önbellek süreli ve
-   yazıdır, kilit iç içe alınmaz, Drive parçaları 256 KB'nin katıdır, dal yalnız ileri gider. */
+   yazıdır, kilit iç içe alınmaz, Drive parçaları 256 KB'nin katıdır, dal yalnız ileri gider, verilmemiş izin hata olur. */
 import vm from 'node:vm';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -18,7 +18,7 @@ export function sahteGithub({ gizli = true, anahtar = 'github_pat_iyiiyiiyiiyiiy
   const bloblar = new Map();
   const agaclar = new Map();
   const commitler = new Map();
-  const g = { gizli, anahtar, yazma, bitis: '2027-12-01 09:00:00 UTC', kopuk: false, olay: null, istekler: [] };
+  const g = { gizli, anahtar, yazma, bitis: '2027-12-01 09:00:00 UTC', kopuk: false, geride: '', olay: null, istekler: [] };
   const agacYaz = (yollar) => {
     const sirali = Object.fromEntries(Object.entries(yollar).sort(([a], [b]) => (a < b ? -1 : 1)));
     const sha = createHash('sha1').update(JSON.stringify(sirali)).digest('hex');
@@ -51,8 +51,9 @@ export function sahteGithub({ gizli = true, anahtar = 'github_pat_iyiiyiiyiiyiiy
     if (basliklar.Authorization !== `Bearer ${g.anahtar}`) return json({ message: 'Bad credentials' }, 401);
     const ham = basliklar.Accept.includes('raw');
     const ek = { 'GitHub-Authentication-Token-Expiration': g.bitis };
-    const blob = (sha) => (bloblar.has(sha) ? { status: 200, headers: ek, body: bloblar.get(sha) } : json({ message: 'Not Found' }, 404));
-    const agacBul = (ref) => agaclar.get(commitler.get(ref === 'main' ? g.bas : ref).tree);
+    const blob = (sha) => (bloblar.has(sha) ? { status: 200, headers: ek, body: bloblar.get(sha) } : yok());
+    const commit = (ref) => (ref === g.geride ? null : commitler.get(ref === 'main' ? g.bas : ref)); // geride: okuma sunucusuna henüz ulaşmamış commit
+    const yok = (message = 'Not Found') => json({ message, status: '404' }, 404);
     if (yontem !== 'get' && !g.yazma) return json({ message: 'Resource not accessible by personal access token' }, 403);
     if (yontem === 'get') {
       if (yol === '') return json({ private: g.gizli }, 200, ek);
@@ -60,10 +61,21 @@ export function sahteGithub({ gizli = true, anahtar = 'github_pat_iyiiyiiyiiyiiy
       if (yol.startsWith('/git/blobs/') && ham) return blob(yol.slice(11));
       if (yol.startsWith('/git/trees/')) {
         const [ref, klasor] = yol.slice(11).split(':');
-        const icinde = Object.entries(agacBul(ref)).filter(([y]) => y.startsWith(`${klasor}/`));
-        return icinde.length ? json({ truncated: false, tree: icinde.map(([y, sha]) => ({ path: y.slice(klasor.length + 1), sha, type: 'blob' })) }) : json({ message: 'Not Found' }, 404);
+        const icinde = Object.entries(commit(ref) ? agaclar.get(commit(ref).tree) : {}).filter(([y]) => y.startsWith(`${klasor}/`));
+        return icinde.length ? json({ truncated: false, tree: icinde.map(([y, sha]) => ({ path: y.slice(klasor.length + 1), sha, type: 'blob' })) }) : yok();
       }
-      if (yol.startsWith('/contents/') && ham) return blob(agacBul(u.searchParams.get('ref'))[yol.slice(10)]);
+      if (yol === '/commits') {
+        const dosya = u.searchParams.get('path');
+        const icerik = (sha) => (sha ? agaclar.get(commitler.get(sha).tree)[dosya] : undefined);
+        const l = [];
+        for (let c = g.bas; c; [c] = commitler.get(c).parents) if (icerik(c) !== icerik(commitler.get(c).parents[0])) l.push({ sha: c });
+        return json(l.slice(0, Number(u.searchParams.get('per_page'))));
+      }
+      if (yol.startsWith('/git/commits/')) return commit(yol.slice(13)) ? json({ sha: yol.slice(13) }) : yok();
+      if (yol.startsWith('/contents/') && ham) {
+        const ref = u.searchParams.get('ref');
+        return commit(ref) ? blob(agaclar.get(commit(ref).tree)[yol.slice(10)]) : yok(`No commit found for the ref ${ref}`);
+      }
     }
     if (yontem === 'post' && yol === '/git/blobs') return json({ sha: blobYaz(Buffer.from(v.content, v.encoding === 'base64' ? 'base64' : 'utf8')) }, 201);
     if (yontem === 'post' && yol === '/git/trees') {
@@ -167,11 +179,15 @@ export function sahteKapi({ sahip = 'sahip@example.com', github = sahteGithub(),
   const ozellikler = new Map();
   const onbellek = new Map();
   let kilitli = false;
-  const k = { github, drive, ozellikler, postalar: [], gunluk: [], postaBozuk: false, mesgul: false, sahip };
+  const k = { github, drive, ozellikler, postalar: [], gunluk: [], postaBozuk: false, mesgul: false, sahip, eksikIzin: '' };
+  /** Kurulumda kutucuğu işaretlenmemiş izin: hizmet çağrılınca Google bu iletiyi verir (dili hesaba göre değişir, adres değişmez) */
+  const izin = (ad, hizmet) => { if (k.eksikIzin === ad) throw new Error(`${hizmet} işlevini çağırma izniniz yok. Gerekli izinler: https://www.googleapis.com/auth/${ad}`); };
 
   const yazi = (v, enCok, ne) => { if (typeof v !== 'string' || Buffer.byteLength(v) > enCok) throw new Error(`${ne} en çok ${enCok} bayt yazı olabilir`); return v; };
   const ag = iste || ((yontem, url, basliklar, govde) => (url.startsWith('https://api.github.com/') ? github : drive).iste(yontem, url, basliklar, govde));
   const getir = (url, o = {}) => {
+    izin('script.external_request', 'UrlFetchApp.fetch');
+    if (!(o.timeoutSeconds > 0 && o.timeoutSeconds <= 60)) throw new Error('Süre sınırı yok: Google 6 dakika bekler');
     const yontem = o.method || 'get';
     if (!['get', 'delete', 'patch', 'post', 'put'].includes(yontem)) throw new Error(`Geçersiz yöntem: ${yontem}`);
     if (url.length > 2048) throw new Error('URL çok uzun');
@@ -205,11 +221,15 @@ export function sahteKapi({ sahip = 'sahip@example.com', github = sahteGithub(),
       releaseLock: () => { kilitli = false; }
     }) },
     MailApp: {
-      sendEmail: (p) => { if (k.postaBozuk) throw new Error('Service invoked too many times for one day: email.'); k.postalar.push(p); },
-      getRemainingDailyQuota: () => 100 - k.postalar.length
+      sendEmail: (p) => { izin('script.send_mail', 'MailApp.sendEmail'); if (k.postaBozuk) throw new Error('Service invoked too many times for one day: email.'); k.postalar.push(p); },
+      getRemainingDailyQuota: () => { izin('script.send_mail', 'MailApp.getRemainingDailyQuota'); return 100 - k.postalar.length; }
     },
-    Session: { getEffectiveUser: () => ({ getEmail: () => k.sahip }) },
-    ScriptApp: { getOAuthToken: () => 'drive-jetonu' },
+    Session: { getEffectiveUser: () => ({ getEmail: () => { izin('userinfo.email', 'Session.getEffectiveUser'); return k.sahip; } }) },
+    ScriptApp: {
+      AuthMode: { FULL: 'FULL' },
+      getOAuthToken: () => 'drive-jetonu',
+      requireAllScopes: (kip) => { if (kip !== 'FULL') throw new Error('Geçersiz kip'); if (k.eksikIzin) throw new Error('Google eksik izni soruyor'); }
+    },
     UrlFetchApp: { fetch: getir, fetchAll: (l) => l.map((i) => getir(i.url, i)) },
     Utilities: {
       Charset: { UTF_8: 'utf8' }, DigestAlgorithm: { SHA_256: 'sha256' },
@@ -232,6 +252,7 @@ export function sahteKapi({ sahip = 'sahip@example.com', github = sahteGithub(),
   k.calistir('Date.now = sahteSaat_;');
   k.calistir(kaynak);
 
+  k.saat = saat;
   k.ilerlet = (ms) => { kayma += ms; };
   k.doGet = () => ortam.doGet().metin;
   k.doPost = (govde) => {

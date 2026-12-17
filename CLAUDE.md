@@ -22,7 +22,9 @@
 
 - Var olan kaydın alanı yalnız `alanYaz` ile değişir: `an` damgasını o yazar, yoksa değişiklik birleştirmede kaybolur. Kayıt silinmez, `silindi: true` işaretlenir.
 - Birleştirme kuralı iki yerde yazılıdır (`js/cekirdek.js` > `birlestir`, `kapi/Kod.gs` > `birlestir_`). Biri değişirse öteki de değişir; `test/kapi.test.js` ikisini karşılaştırır.
-- Kapı alanların anlamını bilmez: karara ya da projeye yeni alan eklemek kapıyı yeniden dağıtmayı gerektirmez. `yazan` ve `degistiren` alanlarını yalnız kapı yazar.
+- Kapı alanların anlamını bilmez: karara ya da projeye yeni alan eklemek kapıyı yeniden dağıtmayı gerektirmez. `yazan`, `degistiren` ve `yapan` alanlarını yalnız kapı yazar.
+- Projeye eklenen her kayıt listesinin kayıtları `id` taşır; kapı onları bundan tanır ve kimliksiz kaydı, geçersiz ya da ileri tarihli damgayı temizler (`temizle_`).
+- Kapıya her istek `js/baglam.js` > `cagir` ile gider: oturumu düşeni ve erişimi kaldırılan cihazı o karşılar.
 - `Kod.gs` ES2019 ile sınırlıdır (`?.`, `??` yok). İç işlevlerin adı `_` ile biter: düzenleyicinin listesinde yalnız giriş noktaları ve `denetle` görünür. `kilitli_` iç içe çağrılmaz.
 - Drive izni `drive.file`'dır: kapı yalnız kendi oluşturduğu dosyaları görür. İzin genişletilirse `dosyaOku_` istenen dosyanın "Dolfin Proje" klasöründe olduğunu da denetlemelidir.
 - Fotoğrafın baytlarına dokunulmaz (tuvalden geçirme, sıkıştırma yok). Giden ve inen dosya SHA-256 ile doğrulanır. Gönderilmemiş dosya cihazdan silinmez.

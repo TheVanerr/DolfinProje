@@ -64,7 +64,13 @@ export function tarayiciYerel(ad) {
         ver(yeni);
       };
     }),
-    /** Çıkışta: bu cihazdaki bütün kayıtlar silinir (yalnız tarayıcıda) */
-    async bosalt() { for (const tablo of Object.keys(TABLOLAR)) await calistir(tablo, 'readwrite', (s) => { s.clear(); }); }
+    /** Çıkışta: bu cihazdaki bütün kayıtlar tek işlemde silinir (yalnız tarayıcıda) */
+    async bosalt() {
+      const db = await ac();
+      const islem = db.transaction(Object.keys(TABLOLAR), 'readwrite');
+      for (const tablo of Object.keys(TABLOLAR)) islem.objectStore(tablo).clear();
+      db.close(); // bu işlem biter, yenisi açılamaz: yoldan gelen yanıt kayıtları geri getiremez
+      await new Promise((tamam, olmadi) => { islem.oncomplete = tamam; islem.onabort = () => olmadi(islem.error); });
+    }
   };
 }

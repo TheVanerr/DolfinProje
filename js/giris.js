@@ -35,21 +35,26 @@ export function girisFormu({ ileti = '', tamam, vazgec }) {
 
   function adresAdimi(eposta = (oturum.ben || {}).e || '') {
     const girdi = h('input', { class: 'girdi', type: 'email', value: eposta, required: true, autocomplete: 'email', placeholder: 'adiniz@gmail.com', autofocus: true });
+    // Yeni kod gidemiyorsa daha önce gelen (yöneticide: kapının günlüğündeki) kodla girilebilir
+    const kodVar = h('div', { class: 'giris-baska', hidden: true }, h('button', { type: 'button', class: 'btn sade', onclick: () => { hata.textContent = ''; kodAdimi(girdi.value.trim(), false); } }, 'Elimde kod var'));
     is = async () => {
       const adres = girdi.value.trim();
-      await cagir('kodIste', { eposta: adres });
+      try { await cagir('kodIste', { eposta: adres }); } catch (e) {
+        kodVar.hidden = e.kod !== 'COK' && e.kod !== 'GECICI';
+        throw e;
+      }
       localStorage.setItem(BEKLEYEN, JSON.stringify({ eposta: adres, an: Date.now() }));
       kodAdimi(adres);
     };
     form.replaceChildren(h('h2', {}, 'Giriş'), ileti && h('p', {}, ileti),
-      h('label', { class: 'alan' }, h('span', {}, 'Gmail adresiniz'), girdi), hata, alt('Kod gönder'));
+      h('label', { class: 'alan' }, h('span', {}, 'Gmail adresiniz'), girdi), hata, kodVar, alt('Kod gönder'));
     girdi.focus();
   }
 
-  function kodAdimi(eposta) {
+  function kodAdimi(eposta, gonderildi = true) {
     const girdi = h('input', {
       class: 'girdi kod', inputmode: 'numeric', autocomplete: 'one-time-code', maxLength: 7, required: true, 'aria-label': '6 haneli kod',
-      oninput: () => { if (girdi.value.replace(/\D/g, '').length === 6) form.requestSubmit(); }
+      oninput: () => { if (girdi.value.replace(/\D/g, '').length === 6) dene(is); }
     });
     is = async () => {
       const y = await cagir('kodGir', { eposta, kod: girdi.value });
@@ -58,7 +63,8 @@ export function girisFormu({ ileti = '', tamam, vazgec }) {
       tamam();
     };
     form.replaceChildren(h('h2', {}, 'Kodu girin'),
-      h('p', {}, '6 haneli kod ', h('strong', {}, eposta), ' adresine gönderildi. Birkaç dakika içinde gelmezse istenmeyen (spam) klasörüne bakın.'),
+      gonderildi ? h('p', {}, '6 haneli kod ', h('strong', {}, eposta), ' adresine gönderildi. Birkaç dakika içinde gelmezse istenmeyen (spam) klasörüne bakın.')
+        : h('p', {}, h('strong', {}, eposta), ' adresine son gelen 6 haneli kodu yazın. Kod 10 dakika geçerlidir.'),
       girdi, hata,
       h('div', { class: 'giris-baska' },
         h('button', { type: 'button', class: 'btn sade', onclick: () => dene(async () => { await cagir('kodIste', { eposta }); bildir('Kod yeniden gönderildi'); }) }, 'Yeniden gönder'),

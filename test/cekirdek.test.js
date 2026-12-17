@@ -47,6 +47,26 @@ test('silinen karar eski kopyadan geri gelmez, geri alınırsa gelir', () => {
   assert.equal(kararlar(birlestir(silinmis, geri)).length, 1);
 });
 
+test('dolu kayıt listesinin yerine başka değer geçmez, boş liste damgasına göre değişir', () => {
+  const an = { l: '2026-01-02T00:00:00.000Z' };
+  const liste = { l: [{ id: 'x' }] };
+  for (const kotu of [5, null, ['a'], {}]) for (const s of [birlestir({ l: kotu, an }, liste), birlestir(liste, { l: kotu, an })]) assert.deepEqual(s, liste);
+  assert.deepEqual(birlestir({ l: ['a'], an }, { l: [] }), { l: ['a'], an });
+});
+
+test('bozuk yazılmış tek bir kayıt ekranları durdurmaz', () => {
+  const p = proje({
+    olusturma: 5,
+    kararlar: [karar('1', 'sağlam', { termin: 7 }), karar('2', 'terminli', { termin: '2026-02-01', sorumlu: { a: 1 } }), { id: '3' }, karar('4', 'x', { tarih: 9 }), karar('5', null), { id: '6', metin: 'x', tarih: '2026-01-01', olusturma: {} }],
+    fotograflar: [{ id: 'a', olusturma: '1' }, { id: 'b' }, { id: 'c', olusturma: 4 }]
+  });
+  assert.deepEqual(kararlar(p).map((k) => k.id), ['1', '2']);
+  assert.deepEqual(acikKararlar([p])[0].kararlar.map((k) => k.id), ['2', '1']);
+  assert.equal(kapakFotosu(p).id, 'a');
+  assert.equal(sonHareket(p), '2026-01-01T10:00:00.000Z');
+  assert.equal(ara(p, 'saglam').karar.id, '1');
+});
+
 test('arama: proje bilgisi, karar metni ve sorumlu birlikte', () => {
   const p = proje({ kararlar: [karar('x', 'Kapı sensörü değişecek', { sorumlu: 'Ayşe' })] });
   assert.deepEqual(ara(p, 'ornek kbn'), { karar: null });

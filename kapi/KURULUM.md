@@ -20,7 +20,7 @@ Gereken: bir Gmail hesabı ve `DolfinProje-veri` deposunun sahibi olan GitHub he
 1. **Dağıt → Yeni dağıtım**. Tür olarak (⚙) **Web uygulaması**'nı seçin.
 2. Yürüten (Execute as): **Ben**. Erişim (Who has access): **Herkes**.
    "Google hesabı olan herkes" seçilirse uygulama bağlanamaz. Kimin gireceğine Google değil, kapının kendi listesi karar verir.
-3. **Dağıt**'a basıp izin verin. Google uygulamayı doğrulamadığını söylerse: **Gelişmiş → Dolfin Proje Kapısı'na git**. Betik sizindir, uyarı bu yüzden çıkar. İstenen izinler:
+3. **Dağıt**'a basıp izin verin. İzinlerin yanında onay kutusu varsa hepsini işaretleyin. Google uygulamayı doğrulamadığını söylerse: **Gelişmiş → Dolfin Proje Kapısı'na git**. Betik sizindir, uyarı bu yüzden çıkar. İstenen izinler:
 
    | İzin | Ne için |
    |---|---|
@@ -29,7 +29,7 @@ Gereken: bir Gmail hesabı ve `DolfinProje-veri` deposunun sahibi olan GitHub he
    | Dış hizmete bağlanma | GitHub |
    | E-posta adresinizi görme | İlk yönetici sizsiniz |
 
-4. Verilen, `/exec` ile biten adresi kopyalayın ve bir kez tarayıcıda açın. "Dolfin Proje kapısı çalışıyor" yazmalı.
+4. Verilen, `/exec` ile biten adresi kopyalayın ve bir kez **gizli pencerede** açın. "Dolfin Proje kapısı çalışıyor" yazmalı. Google girişi istiyorsa erişim **Herkes** değildir.
 
 ## 3. Uygulamaya bağlayın
 
@@ -50,14 +50,16 @@ Anahtarın süresi dolmadan üç hafta önce yöneticide uyarı çıkar, uyarıd
 
 ## Sorun çıkarsa
 
-Düzenleyicide üstteki işlev listesinden **denetle**'yi seçip **Çalıştır**'a basın. Drive'ın, GitHub'ın ve e-postanın durumu yürütme günlüğünde yazar.
+Düzenleyicide üstteki işlev listesinden **denetle**'yi seçip **Çalıştır**'a basın. Eksik izinleri yeniden sorar. Drive'ın, GitHub'ın ve e-postanın durumu ile size geçerli bir giriş kodu yürütme günlüğünde yazar.
 
 | Belirti | Yapılacak |
 |---|---|
 | Drive API hizmeti açık değil | Düzenleyicide solda **Hizmetler**'in yanındaki **+** → **Drive API** → **Ekle**. Sonra yeni sürüm dağıtın (yukarıda, Güncelleme). |
-| Google Drive izni yok | `appsscript.json` içeriğini yeniden yapıştırıp kaydedin, **denetle**'yi çalıştırıp izni verin, yeni sürüm dağıtın. |
+| Google izinleri eksik ya da Google Drive izni yok | `appsscript.json` içeriğini yeniden yapıştırıp kaydedin, **denetle**'yi çalıştırıp istenen izinlerin hepsini verin, yeni sürüm dağıtın. |
 | GitHub anahtarının izni yok ya da süresi dolmuş | Uygulamada durum düğmesi → **Kapı ayarları** → yeni anahtar. |
-| Giriş kodu gelmiyor | İstenmeyen (spam) klasörüne bakın. Kişisel Gmail hesabı günde en çok 100 kişiye e-posta gönderir. |
-| Kapı yanıt vermiyor | `/exec` adresini tarayıcıda açın. "Çalışıyor" yazmıyorsa **Dağıt → Dağıtımları yönet**'te erişimin **Herkes** olduğuna bakın. |
+| Giriş kodu gelmiyor | İstenmeyen (spam) klasörüne bakın. Kişisel Gmail hesabı günde en çok 100 kişiye e-posta gönderir. Kapıyı kuran kişi **denetle**'nin günlüğe yazdığı kodla da girebilir. |
+| "Çok fazla kod istendi" ya da "Çok fazla yanlış deneme" | Yönetici **Kişiler**'de o kişinin kalemine, sonra **Kaydet**'e basar; sınır sıfırlanır. Takılan, kapıyı kuran kişiyse **denetle**'yi çalıştırır. |
+| Cihaz kayboldu ya da çalındı | Yönetici o kişiyi **Kişiler**'den çıkarıp yeniden ekler: eski cihazları veriye ulaşamaz, içlerindeki kayıtlar ilk bağlantıda silinir. Cihaz kapıyı kuran kişininse betikte **Proje ayarları → Komut dosyası özellikleri**'nden `IMZA` satırını silin: herkes yeniden giriş yapar, kayıtlar durur. |
+| "Bağlantı kurulamadı" ya da "Kapı yanıt vermiyor" | `/exec` adresini gizli pencerede açın. "Çalışıyor" yazmıyorsa **Dağıt → Dağıtımları yönet**'te erişimin **Herkes** olduğuna bakın. |
 | Drive'da yer kalmadı | Yer açılana kadar fotoğraflar cihazda bekler, kararlar gitmeye devam eder. Kalan yer **Kapı ayarları**'nda yazar. |
 | Betik projesi silindi | Çöp kutusundaysa geri alın. Kalıcı silindiyse fotoğraflar Drive'da, kararlar GitHub'da durur, ama yeni kurulan kapı eski orijinalleri açamaz. |

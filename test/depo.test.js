@@ -9,8 +9,8 @@ import { sahteKapi } from './sahte-google.js';
 
 const PARCA = 256 * 1024;
 const kurulu = () => { const k = sahteKapi(); return Object.assign(k, { oturum: k.kur() }); };
-function cihaz(k, { yerel = bellekYerel(), oturum = k.oturum, ...ek } = {}) {
-  const cagir = kapiKur({ adres: 'https://kapi', anahtar: () => oturum, yenile: (a) => { oturum = a; }, getir: k.getir });
+function cihaz(k, { yerel = bellekYerel(), oturum = k.oturum, sar = (cagir) => cagir, ...ek } = {}) {
+  const cagir = sar(kapiKur({ adres: 'https://kapi', anahtar: () => oturum, yenile: (a) => { oturum = a; }, getir: k.getir }));
   return Object.assign(depoKur({ yerel, cagir, gecikmeMs: 1e8, parca: PARCA, ...ek }), { yerel });
 }
 let say = 0;
@@ -36,6 +36,15 @@ test('base64 parça sınırlarında doğru', () => {
     assert.equal(base64(b), Buffer.from(b).toString('base64'));
     assert.deepEqual(baytlar(base64(b)), b);
   }
+});
+
+test('süresinde gelmeyen yanıt yavaş bağlantıdır, kopan bağlantı değildir', async () => {
+  const cagir = (getir) => kapiKur({ adres: 'https://kapi', anahtar: () => '', yenile() {}, getir })('esitle', {}, 20);
+  const bekle = (signal) => new Promise((tamam, olmadi) => { signal.addEventListener('abort', () => olmadi(new Error('kesildi'))); });
+  const yavas = { kod: 'BAGLANTI', cevrimdisi: true, yavas: true };
+  await assert.rejects(cagir((adres, { signal }) => bekle(signal)), yavas);
+  await assert.rejects(cagir(async (adres, { signal }) => ({ text: () => bekle(signal) })), yavas, 'yanıt başlayıp yarıda kalırsa da');
+  await assert.rejects(cagir(async () => { throw new TypeError('Failed to fetch'); }), { ...yavas, yavas: false });
 });
 
 test('iki cihaz: proje, karar ve fotoğraf karşıya bayt bayt aynı geçer', async () => {
@@ -156,6 +165,16 @@ test('kapının uzattığı oturum saklanır', async () => {
   assert.ok((await cagir('esitle')).tamam);
 });
 
+test('kişi ve yetki bilgisi açılışta istenir; kapıda sorun varken her eşitlemede', async () => {
+  const k = kurulu();
+  let sorun = false;
+  const istenen = [];
+  k.olay = ({ islem, ilk }) => { if (islem === 'esitle') istenen.push(ilk); };
+  const a = cihaz(k, { tanitGerek: () => sorun });
+  for (const s of [false, false, true, true, false]) { sorun = s; await a.esitle(); }
+  assert.deepEqual(istenen, [true, false, true, true, false]);
+});
+
 test('bağlantı yokken kayıt cihazda bekler, program yeniden açılınca gider', async () => {
   const k = kurulu();
   const a = cihaz(k);
@@ -219,6 +238,32 @@ test('yarıda kesilen fotoğraf kaldığı parçadan sürer', async () => {
   assert.equal((await cihaz(k, { yerel: a.yerel }).esitle()).durum, 'tamam');
   assert.deepEqual(parcalar, [0, 1, 2, 2, 3]);
   assert.deepEqual(new Uint8Array(await cihazdan(k, p.id, f)), bayt);
+});
+
+test('çekim zayıfsa parça küçülür, fotoğraf yine gider ve iner', async () => {
+  const k = kurulu();
+  const buyuk = 16 * PARCA; // 4 MB
+  const bayt = rastgele(buyuk + 99);
+  const giden = [];
+  const sar = (cagir) => async (islem, alanlar, ms) => {
+    const n = islem === 'dosyaParca' ? baytlar(alanlar.veri).length : alanlar.boy || 0;
+    if (n) giden.push(n / PARCA);
+    if (n > 5 * PARCA) throw Object.assign(new Error('Bağlantı yavaş'), { kod: 'BAGLANTI', cevrimdisi: true, yavas: true });
+    return cagir(islem, alanlar, ms);
+  };
+  const a = cihaz(k, { parca: buyuk, sar });
+  const b = cihaz(k, { parca: buyuk, sar });
+  const p = ornek();
+  await a.projeEkle(p);
+  const f = await fotoEkle(a, p.id, bayt);
+  assert.equal((await a.esitle()).durum, 'cevrimdisi');
+  assert.equal((await a.esitle()).durum, 'tamam');
+  assert.deepEqual(giden.slice(0, 5), [16, 4, 4, 4, 4]);
+  await b.esitle();
+  giden.length = 0;
+  await assert.rejects(b.orijinal(p.id, f), /yavaş/);
+  assert.deepEqual(new Uint8Array(await b.orijinal(p.id, f)), bayt);
+  assert.deepEqual(giden, [16, 16, 4, 4, 4, 4, 4]);
 });
 
 test('Drive yüklemeyi unutursa baştan gönderilir; hiç ilerlemezse sonsuza dek denenmez', async () => {
@@ -315,7 +360,7 @@ test('100 proje toplu iner, küçük resimler toplu istenir', async () => {
   await b.esitle();
   assert.equal((await b.projeler()).length, 100);
   await Promise.all(fotolar.map((f) => b.kucuk(p.id, f)));
-  assert.deepEqual(istekler, ['esitle', 'projeler', 'projeler', 'projeler', 'kucukler', 'kucukler']);
+  assert.deepEqual(istekler, ['esitle', ...Array(4).fill('projeler'), 'kucukler', 'kucukler']);
 });
 
 test('depodan elle silinen proje cihazdaki kopyadan geri gelir', async () => {
@@ -355,6 +400,33 @@ test('yalnız gören kişi alır, göndermez', async () => {
   assert.equal((await b.esitle()).durum, 'tamam');
   assert.deepEqual(await metinler(b, p.id), ['gelen', 'gitmeyen']);
   assert.deepEqual(depodaki(k, p.id), ['gelen']);
+});
+
+test('yazma yetkisi kaldırılan kişi yeni yetkisini öğrenir, eşitlemesi durmaz', async () => {
+  const k = kurulu();
+  const yetkiVer = (yetki) => k.cagir('kisiYaz', { oturum: k.oturum, eposta: 'ali@example.com', ad: 'Ali', yetki });
+  yetkiVer('yazar');
+  let yetki = 'yazar';
+  const a = cihaz(k);
+  const b = cihaz(k, { oturum: k.gir('ali@example.com'), yazabilir: () => yetki !== 'okur', tanit: (y) => { yetki = y.ben.y; } });
+  const p = ornek();
+  await a.projeEkle(p);
+  await a.esitle();
+  await b.esitle();
+  yetkiVer('okur');
+  await yaz(b, p.id, 'gitmeyen');
+  await fotoEkle(b, p.id, rastgele(100));
+  await yaz(a, p.id, 'gelen');
+  await a.esitle();
+  assert.equal((await b.esitle()).durum, 'tamam');
+  assert.equal(yetki, 'okur');
+  assert.deepEqual(await metinler(b, p.id), ['gelen', 'gitmeyen']);
+  assert.deepEqual(depodaki(k, p.id), ['gelen']);
+  // Yeniden yazar olunca bekleyenler gider
+  yetkiVer('yazar');
+  yetki = 'yazar';
+  assert.equal((await b.esitle()).bekleyen, 0);
+  assert.deepEqual(depodaki(k, p.id), ['gelen', 'gitmeyen']);
 });
 
 test('oturumu düşen ya da çıkarılan kişi: kayıt cihazda durur, kapıya yeniden gidilmez', async () => {
@@ -417,6 +489,41 @@ test('bozuk inen fotoğraf gösterilmez ve saklanmaz', async () => {
   for (const d of k.drive.dosyalar.values()) if (d.veri) d.veri = Buffer.from(d.veri).fill(0, 10, 20);
   await assert.rejects(b.orijinal(p.id, f), /eksik indi/);
   assert.equal((await b.yerel.hepsi('dosyalar')).filter((d) => d.yol.includes('/fotograflar/')).length, 0);
+});
+
+test('saati ileri cihazın yazdığı gider; alanı sonra başkası değiştirebilir', async () => {
+  const k = kurulu();
+  const a = cihaz(k);
+  const b = cihaz(k);
+  const p = ornek();
+  await a.projeEkle(p);
+  await yaz(a, p.id, 'ilk');
+  await a.projeDegistir(p.id, (x) => Object.assign(x.kararlar[0], { metin: 'ileriden', an: { metin: '2099-01-01T00:00:00.000Z' } }));
+  let istek = 0;
+  k.olay = ({ islem }) => { istek += islem === 'esitle'; };
+  assert.deepEqual([(await a.esitle()).durum, a.durum().bekleyen, istek], ['tamam', 0, 1]);
+  await b.esitle();
+  await b.projeDegistir(p.id, (x) => alanYaz(x.kararlar[0], { metin: 'düzeltildi' }));
+  await b.esitle();
+  await a.esitle();
+  assert.deepEqual(await metinler(a, p.id), ['düzeltildi']);
+});
+
+test('kapının yanıtı eksikse cihazdaki kayıt silinmez', async () => {
+  const k = kurulu();
+  const a = cihaz(k);
+  const p = ornek();
+  await a.projeEkle(p);
+  await yaz(a, p.id, 'duran');
+  const doPost = k.doPost;
+  for (const boz of [(y) => { y.projeler[0].kararlar = []; }, (y) => { y.projeler[0] = { id: 'baska', kararlar: [] }; }, (y) => { y.projeler = [null]; }, (y) => { delete y.projeler; }]) {
+    k.doPost = (g) => { const y = JSON.parse(doPost(g)); if (y.projeler) boz(y); return JSON.stringify(y); };
+    assert.equal((await a.esitle()).durum, 'hata');
+    assert.deepEqual(await metinler(a, p.id), ['duran']);
+    assert.equal((await a.projeler()).length, 1);
+  }
+  k.doPost = doPost;
+  assert.equal((await a.esitle()).bekleyen, 0);
 });
 
 test('saati yanlış cihaz sunucunun saatiyle damgalar', async () => {

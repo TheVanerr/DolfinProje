@@ -1,18 +1,24 @@
 /* Kapı (kapi/Kod.gs) ile konuşma ve bayt araçları.
    İstek düz metin gövdeli JSON'dur: tarayıcı ön istek göndermez, Apps Script de buna yanıt veremezdi.
-   Hata = Error + { kod, cevrimdisi }; kodları kapı verir (OTURUM, KALDIRILDI, YETKI, GITHUB, DRIVE, GECICI…). */
+   Hata = Error + { kod, cevrimdisi, yavas }; kodları kapı verir (OTURUM, KALDIRILDI, YETKI, IZIN, GITHUB, DRIVE, GECICI…).
+   yavas: bağlantı var ama yanıt süresinde gelmedi. */
 
 const hata = (mesaj, ek) => Object.assign(new Error(mesaj), ek);
 
 /** @returns cagir(islem, alanlar, sureMs) → kapının yanıtı */
 export function kapiKur({ adres, anahtar, yenile, getir = (...a) => fetch(...a) }) {
   return async function cagir(islem, alanlar = {}, sureMs = 60000) {
-    const istek = { method: 'POST', body: JSON.stringify({ islem, oturum: anahtar(), ...alanlar }), credentials: 'omit', signal: AbortSignal.timeout(sureMs) };
+    const dur = new AbortController(); // AbortSignal.timeout iOS 15'te yok
+    const saat = setTimeout(() => dur.abort(), sureMs);
+    const istek = { method: 'POST', body: JSON.stringify({ islem, oturum: anahtar(), ...alanlar }), credentials: 'omit', signal: dur.signal };
     let metin;
     try {
       metin = await (await getir(adres, istek)).text();
-    } catch (e) {
-      throw hata(e && e.name === 'TimeoutError' ? 'Kapı zamanında yanıt vermedi, yeniden denenecek.' : 'Bağlantı yok: kayıtlar bu cihazda bekliyor.', { kod: 'BAGLANTI', cevrimdisi: true });
+    } catch {
+      const yavas = dur.signal.aborted;
+      throw hata(yavas ? 'Bağlantı yavaş, yeniden denenecek.' : 'Bağlantı yok: kayıtlar bu cihazda bekliyor.', { kod: 'BAGLANTI', cevrimdisi: true, yavas });
+    } finally {
+      clearTimeout(saat);
     }
     let yanit;
     try { yanit = JSON.parse(metin); } catch { throw hata('Kapı yanıt vermiyor, yeniden denenecek.', { kod: 'KAPI' }); }

@@ -21,10 +21,16 @@ const KOD_SN = 600;
 const KOD_SAATLIK = 5; // bir adrese saatte en çok bu kadar kod
 const YANLIS_EN = 10; // bir adres için 6 saatte en çok bu kadar yanlış kod
 const ALTI_SAAT = 21600; // önbelleğin izin verdiği en uzun süre
+const BITEN_SN = 1800; // önbellek 1000 kayıt tutar, taşarsa önce süresi az kalan (giriş kodu) düşer: biten yükleme uzun kalmasın
 const DOSYA_EN = 200 * 1024 * 1024;
 const PARCA_EN = 8 * 1024 * 1024;
 
+const IZIN_EKSIK = 'Kapının Google izinleri eksik (KURULUM.md, "Sorun çıkarsa").';
+const GITHUB_GEC = 'GitHub şu an yanıt vermiyor, yeniden denenecek.';
+const DRIVE_GEC = 'Google Drive şu an yanıt vermiyor, yeniden denenecek.';
+
 const SIRA = { okur: 1, yazar: 2, yonetici: 3 };
+const LISTELER = ['kararlar', 'fotograflar']; // projenin kayıt listeleri; sonradan eklenen liste kayıtlarının kimliğinden tanınır
 const KIMLIK = /^[A-Za-z0-9-]{1,60}$/;
 const PROJE_KIMLIGI = /^[a-z0-9-]{4,90}$/;
 const EPOSTA = /^[a-z0-9._%+-]{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,}$/;
@@ -49,8 +55,12 @@ const ISLEMLER = {
 /* ── Giriş noktaları ── */
 
 function doGet() {
-  return ContentService.createTextOutput('Dolfin Proje kapısı çalışıyor (sürüm ' + SURUM + ').' +
-    (ayar_().github ? '' : ' GitHub anahtarı henüz girilmedi.'));
+  let ek = '';
+  try {
+    MailApp.getRemainingDailyQuota(); // e-posta izni verilmemişse kurulumda burada belli olur
+    if (!ayar_().github) ek = ' GitHub anahtarı henüz girilmedi.';
+  } catch (x) { ek = ' ' + googleHatasi_(x).message; }
+  return ContentService.createTextOutput('Dolfin Proje kapısı çalışıyor (sürüm ' + SURUM + ').' + ek);
 }
 
 /** İstek text/plain gövdeli JSON'dur (tarayıcı ön istek göndermez), yanıt her durumda JSON'dur:
@@ -63,20 +73,28 @@ function doPost(e) {
     if (!islem) throw hata_('GECERSIZ', 'Kapı bu işlemi bilmiyor, güncellenmesi gerekiyor.');
     const ayar = ayar_();
     const ben = islem.yetki ? oturumCoz_(istek.oturum, ayar) : null;
-    if (ben && SIRA[ben.y] < SIRA[islem.yetki]) throw hata_('YETKI', 'Bu işlem için yetkiniz yok.');
+    if (ben && !yeter_(ben, islem.yetki)) throw hata_('YETKI', 'Bu işlem için yetkiniz yok.');
     cevap = islem.is(istek, ben, ayar);
     cevap.tamam = true;
     if (ben && ben.yeni) cevap.oturum = ben.yeni;
   } catch (x) {
-    if (!x.kod) console.error(x.stack || x);
-    cevap = { tamam: false, kod: x.kod || 'HATA', mesaj: String(x.message || x) };
+    const h = googleHatasi_(x);
+    cevap = { tamam: false, kod: h.kod, mesaj: h.message };
   }
   return ContentService.createTextOutput(JSON.stringify(cevap)).setMimeType(ContentService.MimeType.JSON);
 }
 
-/** Yalnız sorun çıkınca: editörde bu işlevi seçip Çalıştır'a basın, sonuç yürütme günlüğünde görünür */
+/** Yalnız sorun çıkınca: editörde bu işlevi seçip Çalıştır'a basın, sonuç yürütme günlüğünde görünür.
+    Eksik izinleri yeniden sorar. E-posta gelmiyorsa ya da deneme sınırı dolduysa kuran kişi günlükteki kodla girer */
 function denetle() {
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
   const a = ayar_();
+  const o = CacheService.getScriptCache();
+  const e = kisiBul_(a, sahip_()).e;
+  const kod = rastgeleKod_();
+  sayaclariSil_(e);
+  o.put('kod:' + e, kod, KOD_SN);
+  console.log('Giriş kodunuz (' + e + ', 10 dakika geçerli): ' + kod);
   console.log('Kapı sürümü ' + SURUM + '. Yönetici: ' + a.kisiler.filter(function (k) { return k.y === 'yonetici' && !k.p; }).map(function (k) { return k.e; }).join(', '));
   console.log('Bugün kalan e-posta hakkı: ' + MailApp.getRemainingDailyQuota());
   try { kilitli_(kokKlasor_); console.log('Drive: tamam, klasör "' + KLASOR_ADI + '"'); } catch (x) { console.log('Drive: ' + x.message); }
@@ -102,7 +120,11 @@ function ayar_() {
   return { imza: a.IMZA, kisiler: JSON.parse(a.KISILER), github: a.GITHUB_ANAHTARI || '', githubBitis: a.GITHUB_BITIS || '', klasorVar: !!a.KLASOR };
 }
 
-const sahip_ = function () { return Session.getEffectiveUser().getEmail().toLowerCase(); };
+function sahip_() {
+  const e = String(Session.getEffectiveUser().getEmail() || '').toLowerCase();
+  if (!uyar_(EPOSTA, e)) throw hata_('IZIN', IZIN_EKSIK); // adres izni verilmemiş: yöneticisiz bir liste kaydedilmesin
+  return e;
+}
 
 /** Gmail'de nokta ve +ek önemsizdir: ad.soyad@gmail.com ile adsoyad@gmail.com aynı kutudur */
 function adresAnahtari_(s) {
@@ -112,7 +134,7 @@ function adresAnahtari_(s) {
   return p.join('@');
 }
 
-/** Kişi = { e: adres, a: ad, y: yetki, p: pasif, k: bu andan önceki oturumlar geçersiz } */
+/** Kişi = { e: adres, a: ad, y: yetki, p: pasif, k: son çıkarıldığı an (öncesindeki oturumlar geçmez) } */
 function kisiBul_(ayar, adres) {
   const a = adresAnahtari_(adres);
   return (a && ayar.kisiler.filter(function (k) { return !k.p && adresAnahtari_(k.e) === a; })[0]) || null;
@@ -123,9 +145,10 @@ function kisiler_(istek, ben, ayar) {
   return { kisiler: ayar.kisiler.map(function (k) { return { e: k.e, a: k.a, y: k.y, p: k.p, sahip: adresAnahtari_(k.e) === sahip || undefined }; }) };
 }
 
-function kisiYaz_(istek, ben) {
+/** Kaydetmek, yanlış deneme ve kod sınırına takılmış kişiyi de açar */
+function kisiYaz_(istek) {
   const e = String(istek.eposta || '').trim().toLowerCase();
-  const ad = String(istek.ad || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+  const ad = satir_(istek.ad).slice(0, 60);
   if (!uyar_(EPOSTA, e)) throw hata_('GECERSIZ', 'Gmail adresini kontrol edin.');
   if (!ad) throw hata_('GECERSIZ', 'Ad yazın.');
   if (!varMi_(SIRA, istek.yetki)) throw hata_('GECERSIZ', 'Yetki seçin.');
@@ -135,6 +158,7 @@ function kisiYaz_(istek, ben) {
     k.a = ad;
     k.y = istek.yetki;
     delete k.p;
+    sayaclariSil_(k.e);
   });
 }
 
@@ -187,11 +211,13 @@ function kodIste_(istek, ben, ayar) {
         'Kod 10 dakika geçerlidir. Kodu kimseyle paylaşmayın.<br>Bu kodu siz istemediyseniz bir şey yapmanız gerekmez.</div>'
     });
   } catch (x) {
-    console.error(x.stack || x);
-    throw hata_('GECICI', 'Kod e-postası gönderilemedi, biraz sonra yeniden deneyin.');
+    kilitli_(function () { o.put('say:' + kisi.e, String(Math.max(0, Number(o.get('say:' + kisi.e)) - 1)), 3600); }); // gitmeyen e-posta sınırdan sayılmaz
+    throw googleHatasi_(x, 'Kod e-postası gönderilemedi, biraz sonra yeniden deneyin.');
   }
   return {};
 }
+
+const sayaclariSil_ = function (adres) { CacheService.getScriptCache().removeAll(['say:' + adres, 'yanlis:' + adres]); };
 
 function kodGir_(istek, ben, ayar) {
   const kisi = kisiBul_(ayar, istek.eposta);
@@ -207,11 +233,13 @@ function kodGir_(istek, ben, ayar) {
       o.put('yanlis:' + kisi.e, String(yanlis + 1), ALTI_SAAT);
       throw hata_('KOD', 'Kod yanlış.');
     }
-    o.removeAll(['kod:' + kisi.e, 'say:' + kisi.e, 'yanlis:' + kisi.e]);
+    o.remove('kod:' + kisi.e);
+    sayaclariSil_(kisi.e);
   });
   return { oturum: oturumYap_(kisi.e, ayar), ben: ozBilgi_(kisi), kisiler: adlar_(ayar) };
 }
 
+const yeter_ = function (ben, yetki) { return SIRA[ben.y] >= SIRA[yetki]; }; // bilinmeyen yetki hiçbir şeye yetmez
 const ozBilgi_ = function (k) { return { e: k.e, a: k.a, y: k.y }; };
 const adlar_ = function (ayar) { return ayar.kisiler.map(function (k) { return { e: k.e, a: k.a, p: k.p }; }); };
 
@@ -225,9 +253,10 @@ function oturumCoz_(metin, ayar) {
   const p = String(metin || '').split('|');
   if (p.length !== 3 || !esit_(p[2], imza_(p[0] + '|' + p[1], ayar))) throw hata_('OTURUM', 'Giriş yapmanız gerekiyor.');
   const k = kisiBul_(ayar, p[0]);
-  if (!k) throw hata_('KALDIRILDI', 'Bu adresin erişimi kaldırılmış.');
+  // Kişi yeniden eklense de çıkarılmadan önce girilmiş cihaz (ör. kayıp telefon) boşaltılır
+  if (!k || Number(p[1]) <= (k.k || 0)) throw hata_('KALDIRILDI', 'Bu cihazın erişimi kaldırıldı.');
   const yas = Date.now() - Number(p[1]);
-  if (Number(p[1]) <= (k.k || 0) || yas > OTURUM_GUN * 864e5) throw hata_('OTURUM', 'Oturumun süresi dolmuş, yeniden giriş yapın.');
+  if (yas > OTURUM_GUN * 864e5) throw hata_('OTURUM', 'Oturumun süresi dolmuş, yeniden giriş yapın.');
   const ben = ozBilgi_(k);
   if (yas > 7 * 864e5) ben.yeni = oturumYap_(k.e, ayar); // kullanılan cihazın süresi uzar
   return ben;
@@ -265,7 +294,8 @@ function gh_(ayar, istekler) {
         url: 'https://api.github.com/repos/' + DEPO + i.yol,
         method: i.yontem || 'get',
         headers: { Authorization: 'Bearer ' + ayar.github, Accept: i.ham ? 'application/vnd.github.raw+json' : 'application/vnd.github+json' },
-        muteHttpExceptions: true
+        muteHttpExceptions: true,
+        timeoutSeconds: 30
       };
       if (i.govde) {
         o.contentType = 'application/json';
@@ -273,17 +303,15 @@ function gh_(ayar, istekler) {
       }
       return o;
     }));
-  } catch (x) {
-    console.error(x.stack || x);
-    throw hata_('GECICI', 'GitHub\'a ulaşılamadı, yeniden denenecek.');
-  }
+  } catch (x) { throw googleHatasi_(x, GITHUB_GEC); }
   return yanitlar.map(function (y, n) {
     const kod = y.getResponseCode();
     if (kod >= 200 && kod < 300) return y;
-    if ((istekler[n].izin || []).indexOf(kod) >= 0) return null;
     const metin = y.getContentText().slice(0, 300);
+    if (kod === 404 && /No commit found/i.test(metin)) throw hata_('GECICI', GITHUB_GEC); // yeni commit o sunucuya henüz ulaşmamış: "dosya yok" sayılırsa proje ezilirdi
+    if ((istekler[n].izin || []).indexOf(kod) >= 0) return null;
     if (kod === 401) throw hata_('GITHUB', 'GitHub anahtarı geçersiz ya da süresi dolmuş.');
-    if (kod === 429 || kod >= 500 || (kod === 403 && /rate limit/i.test(metin))) throw hata_('GECICI', 'GitHub şu an yanıt vermiyor, yeniden denenecek.');
+    if (kod === 429 || kod >= 500 || (kod === 403 && /rate limit/i.test(metin))) throw hata_('GECICI', GITHUB_GEC);
     if (kod === 403 || kod === 404) throw hata_('GITHUB', 'GitHub anahtarının DolfinProje-veri deposuna izni yok (Contents: Read and write gerekli).');
     throw hata_('HATA', 'GitHub hatası ' + kod + ': ' + metin);
   });
@@ -313,6 +341,8 @@ function basOku_(ayar) {
 /** Proje kimliği → dosya kimliği */
 function liste_(ayar, commit) {
   const y = gh_(ayar, [{ yol: '/git/trees/' + commit + ':projeler', izin: [404] }])[0];
+  // Klasör gerçekten yok mu (ilk kurulum), yoksa commit o sunucuya henüz mü ulaşmadı
+  if (!y && !gh_(ayar, [{ yol: '/git/commits/' + commit, izin: [404] }])[0]) throw hata_('GECICI', GITHUB_GEC);
   const s = {};
   if (y) json_(y).tree.forEach(function (e) { if (/\.json$/.test(e.path)) s[e.path.slice(0, -5)] = e.sha; });
   return s;
@@ -325,7 +355,7 @@ function liste_(ayar, commit) {
 function esitle_(istek, ben, ayar) {
   const degisen = dizi_(istek.degisen, 20);
   const kucukler = dizi_(istek.kucukler, 20);
-  const cevap = { saat: Date.now(), surum: SURUM };
+  const cevap = { surum: SURUM };
   if (istek.ilk) {
     cevap.ben = ozBilgi_(ben);
     cevap.kisiler = adlar_(ayar);
@@ -339,7 +369,7 @@ function esitle_(istek, ben, ayar) {
   }
   let onceki;
   if (degisen.length || kucukler.length) {
-    if (SIRA[ben.y] < SIRA.yazar) throw hata_('YETKI', 'Yalnız görme yetkiniz var.');
+    if (!yeter_(ben, 'yazar')) throw hata_('YETKI', 'Yalnız görme yetkiniz var.');
     const s = yaz_(ayar, ben, degisen, kucukler);
     cevap.bas = s.bas;
     cevap.projeler = s.projeler;
@@ -348,11 +378,13 @@ function esitle_(istek, ben, ayar) {
     cevap.bas = onceki = basOku_(ayar);
   }
   if (onceki !== istek.bas) cevap.liste = liste_(ayar, cevap.bas);
+  cevap.saat = Date.now(); // en son: cihaz saatini buna göre düzeltir, kapıda geçen süre fark sayılmasın
   return cevap;
 }
 
-function yaz_(ayar, ben, degisen, kucukler) {
-  degisen.forEach(projeDenetle_);
+function yaz_(ayar, ben, gelenler, kucukler) {
+  gelenler.forEach(projeDenetle_);
+  const degisen = gelenler.map(temizle_);
   kucukler.forEach(function (k) {
     if (!k || !uyar_(PROJE_KIMLIGI, k.p) || !uyar_(KIMLIK, k.f) || typeof k.v !== 'string') throw hata_('GECERSIZ', 'Geçersiz küçük resim.');
   });
@@ -367,18 +399,17 @@ function yaz_(ayar, ben, degisen, kucukler) {
     for (let deneme = 0; deneme < 3; deneme++) {
       if (deneme) Utilities.sleep(700);
       const bas = basGetir_(ayar);
-      const eskiler = gh_(ayar, degisen.map(function (p) {
-        return { yol: '/contents/projeler/' + p.id + '.json?ref=' + bas.commit, ham: true, izin: [404] };
-      }));
+      const eskiler = dosyalar_(ayar, degisen.map(function (p) { return [yol_(p), bas.commit]; }));
       const agac = resimler.slice();
       const ozet = [];
       const projeler = degisen.map(function (p, i) {
-        const eskiMetin = eskiler[i] ? eskiler[i].getContentText('UTF-8') : '';
-        const eski = eskiMetin ? JSON.parse(eskiMetin) : null;
+        const eskiMetin = eskiler[i];
+        const eski = eskiMetin ? projeCoz_(eskiMetin) || sonOkunan_(ayar, yol_(p)) : null;
         const yeni = damgala_(birlestir_(p, eski || {}), eski, ben.e);
+        yeni.id = p.id;
         const metin = metneCevir_(yeni);
         if (metin !== eskiMetin) {
-          agac.push({ path: 'projeler/' + p.id + '.json', mode: '100644', type: 'blob', content: metin });
+          agac.push({ path: yol_(p), mode: '100644', type: 'blob', content: metin });
           ozet.push(ozet_(yeni, eski));
         }
         return yeni;
@@ -404,13 +435,28 @@ function yaz_(ayar, ben, degisen, kucukler) {
   });
 }
 
-/** Proje dosyalarının içeriği, dosya kimliğine göre; elle bozulmuş dosya ötekileri durdurmaz, null döner */
+const yol_ = function (p) { return 'projeler/' + p.id + '.json'; };
+
+/** [[yol, commit], …] → metinler; olmayan dosya '' */
+function dosyalar_(ayar, l) {
+  return gh_(ayar, l.map(function (x) { return { yol: '/contents/' + x[0] + '?ref=' + x[1], ham: true, izin: [404] }; }))
+    .map(function (y) { return y ? y.getContentText('UTF-8') : ''; });
+}
+
+/** GitHub'da elle düzenlenip bozulmuş dosyanın Git geçmişindeki okunabilen son hâli: bir sonraki yazış dosyayı bununla onarır */
+function sonOkunan_(ayar, yol) {
+  const commitler = json_(gh_(ayar, [{ yol: '/commits?sha=' + DAL + '&per_page=10&path=' + yol }])[0]);
+  return dosyalar_(ayar, commitler.map(function (c) { return [yol, c.sha]; })).map(projeCoz_).filter(Boolean)[0] || null;
+}
+
+/** Proje dosyalarının içeriği, dosya kimliğine göre; elle bozulmuş dosyanın yerine null gelir, ötekiler durmaz */
 function projeler_(istek, ben, ayar) {
   const l = dizi_(istek.shalar, 40);
   if (!l.every(function (s) { return uyar_(/^[0-9a-f]{40}$/, s); })) throw hata_('GECERSIZ', 'Geçersiz dosya kimliği.');
   return {
-    projeler: gh_(ayar, l.map(function (s) { return { yol: '/git/blobs/' + s, ham: true }; })).map(function (y) {
-      try { return json_(y); } catch (x) { console.error(x.stack || x); return null; }
+    projeler: gh_(ayar, l.map(function (s) { return { yol: '/git/blobs/' + s, ham: true, izin: [404] }; })).map(function (y) {
+      if (!y) throw hata_('GECICI', GITHUB_GEC);
+      return projeCoz_(y.getContentText('UTF-8'));
     })
   };
 }
@@ -428,7 +474,7 @@ function kucukler_(istek, ben, ayar) {
 /** Yeni GitHub anahtarı: önce denenir, depoya yazabiliyorsa saklanır */
 function anahtarYaz_(istek, ben, ayar) {
   const anahtar = String(istek.anahtar || '').trim();
-  if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,250}$/.test(anahtar)) throw hata_('GECERSIZ', 'GitHub anahtarı "github_pat_" ile başlar.');
+  if (!/^(github_pat_|ghp_)[\x21-\x7e]{20,4000}$/.test(anahtar)) throw hata_('GECERSIZ', 'GitHub anahtarı "github_pat_" ile başlar.');
   const deneme = Object.assign({}, ayar, { github: anahtar });
   if (json_(gh_(deneme, [{ yol: '' }])[0]).private !== true) throw hata_('GECERSIZ', 'DolfinProje-veri deposu herkese açık görünüyor. Müşteri verisi için gizli olmalı.');
   gh_(deneme, [{ yontem: 'post', yol: '/git/blobs', govde: { content: 'deneme', encoding: 'utf-8' } }]); // commit'e girmez, depoda görünmez
@@ -450,7 +496,8 @@ function kapiDurumu_(istek, ben, ayar) {
 
 /* ── Birleştirme (uygulamadaki js/cekirdek.js ile aynı kural; test/kapi.test.js ikisini karşılaştırır) ──
    Her alanın kendi değişme anı vardır: kayit.an = { alan: zaman }. Alan alan yeni olan kalır, eşitlikte depodaki kalır.
-   Böylece biri metni düzeltirken öteki "yapıldı" derse ikisi de kalır. Kimlikli kayıt listeleri kayıt kayıt birleşir. */
+   Böylece biri metni düzeltirken öteki "yapıldı" derse ikisi de kalır. Kimlikli kayıt listeleri kayıt kayıt birleşir,
+   dolu bir kayıt listesinin karşısına gelen başka değer yok sayılır. */
 
 function birlestir_(gelen, depodaki) {
   const g = Object.assign(Object.create(null), gelen.an);
@@ -458,16 +505,15 @@ function birlestir_(gelen, depodaki) {
   const sonuc = {};
   const an = {};
   alanlar_(gelen, depodaki).forEach(function (k) {
-    const gv = varMi_(gelen, k);
-    const dv = varMi_(depodaki, k);
+    const gl = varMi_(gelen, k) && kayitListesi_(gelen[k]);
+    const dl = varMi_(depodaki, k) && kayitListesi_(depodaki[k]);
+    const gv = varMi_(gelen, k) && (gl || !dl || !depodaki[k].length);
+    const dv = varMi_(depodaki, k) && (dl || !gl || !gelen[k].length);
     const yeni = !dv || (gv && (g[k] || '') > (d[k] || ''));
     const z = yeni ? g[k] : d[k];
     if (z) an[k] = z;
-    if ((!gv || kayitListesi_(gelen[k])) && (!dv || kayitListesi_(depodaki[k]))) {
-      sonuc[k] = listeBirlestir_(gv ? gelen[k] : [], dv ? depodaki[k] : []);
-    } else {
-      sonuc[k] = yeni ? gelen[k] : depodaki[k];
-    }
+    if ((gl || !gv) && (dl || !dv)) sonuc[k] = listeBirlestir_(gv ? gelen[k] : [], dv ? depodaki[k] : []);
+    else sonuc[k] = yeni ? gelen[k] : depodaki[k];
   });
   if (Object.keys(an).length) sonuc.an = an;
   return sonuc;
@@ -490,27 +536,29 @@ const kayitListesi_ = function (v) {
   return Array.isArray(v) && v.every(function (k) { return k && typeof k === 'object' && typeof k.id === 'string'; });
 };
 
-/** Kimin yazdığını kapı işler, uygulamanın gönderdiğine bakılmaz */
+/** Kimin yazdığını, değiştirdiğini ve "yapıldı" dediğini kapı işler, uygulamanın gönderdiğine bakılmaz */
 function damgala_(yeni, eski, adres) {
-  const icerik = function (o) {
-    const c = {};
-    Object.keys(o).forEach(function (k) { if (k !== 'yazan' && k !== 'degistiren' && !kayitListesi_(o[k])) c[k] = o[k]; });
-    return JSON.stringify(sirala_(c));
-  };
-  const damga = function (y, e) {
-    delete y.yazan;
-    delete y.degistiren;
-    if (!e) { y.yazan = adres; return; }
-    if (e.yazan) y.yazan = e.yazan;
-    const son = icerik(y) !== icerik(e) ? adres : e.degistiren;
-    if (son) y.degistiren = son;
-  };
-  damga(yeni, eski);
+  delete yeni.yazan;
+  delete yeni.degistiren;
+  if (eski && eski.yazan) yeni.yazan = eski.yazan;
+  if (!eski) yeni.yazan = adres;
+  if (yeni.yapildi !== (eski || {}).yapildi) yeni.yapan = yeni.yapildi ? adres : null;
+  else if (eski && varMi_(eski, 'yapan')) yeni.yapan = eski.yapan;
+  else delete yeni.yapan;
+  const son = eski && icerik_(yeni) !== icerik_(eski) ? adres : (eski || {}).degistiren;
+  if (son) yeni.degistiren = son;
   Object.keys(yeni).filter(function (k) { return kayitListesi_(yeni[k]); }).forEach(function (k) {
-    const once = new Map(((eski && eski[k]) || []).map(function (r) { return [r.id, r]; }));
-    yeni[k].forEach(function (r) { damga(r, once.get(r.id)); });
+    const once = new Map((eski && kayitListesi_(eski[k]) ? eski[k] : []).map(function (r) { return [r.id, r]; }));
+    yeni[k].forEach(function (r) { damgala_(r, once.get(r.id), adres); });
   });
   return yeni;
+}
+
+/** Kaydın kendi içeriği: yazanlar ve içindeki kayıt listeleri sayılmaz */
+function icerik_(r) {
+  const c = {};
+  Object.keys(r).forEach(function (k) { if (k !== 'yazan' && k !== 'degistiren' && !kayitListesi_(r[k])) c[k] = r[k]; });
+  return JSON.stringify(sirala_(c));
 }
 
 /** Aynı içerik hep aynı metni verir (listeler sonda): depodaki farklar yalnız gerçek değişikliği gösterir */
@@ -528,15 +576,49 @@ const metneCevir_ = function (p) { return JSON.stringify(sirala_(p), null, 2) + 
 
 function projeDenetle_(p) {
   if (!p || typeof p !== 'object' || !uyar_(PROJE_KIMLIGI, p.id)) throw hata_('GECERSIZ', 'Geçersiz proje kaydı.');
-  Object.keys(p).forEach(function (k) {
-    if (kayitListesi_(p[k]) && !p[k].every(function (r) { return uyar_(KIMLIK, r.id); })) throw hata_('GECERSIZ', 'Geçersiz kayıt: ' + k);
-  });
   if (JSON.stringify(p).length > 3e6) throw hata_('GECERSIZ', 'Proje kaydı çok büyük.');
+}
+
+/** Dosya metninden proje; okunamıyorsa null */
+function projeCoz_(metin) {
+  try {
+    const p = JSON.parse(metin);
+    return p && uyar_(PROJE_KIMLIGI, p.id) ? temizle_(p) : null;
+  } catch (x) {
+    console.error(x.stack || x);
+    return null;
+  }
+}
+
+/** Kapıdan geçen her kayıt kurala uydurulur: kayıt listesinde kimliksiz kayıt, an'da tarih olmayan damga kalmaz. Yoksa tek
+    bozuk kayıt bütün listenin yerine geçebilirdi. Reddedilmez: saati yanlış ya da kaydı bozuk cihazın eşitlemesi durmasın */
+function temizle_(r) {
+  const sonuc = {};
+  const an = {};
+  alanlar_(r, {}).forEach(function (k) {
+    const v = r[k];
+    const bilinen = LISTELER.indexOf(k) >= 0;
+    if (bilinen && !Array.isArray(v)) return;
+    sonuc[k] = bilinen || (Array.isArray(v) && v.some(kayitMi_)) ? v.filter(kayitMi_).map(temizle_) : v;
+    const z = damga_(r.an && r.an[k]);
+    if (z) an[k] = z;
+  });
+  if (Object.keys(an).length) sonuc.an = an;
+  return sonuc;
+}
+
+const kayitMi_ = function (v) { return !!v && typeof v === 'object' && uyar_(KIMLIK, v.id); };
+
+/** Gerçek bir an değilse boş. İleri tarihli olan şimdiye çekilir: 2099 damgalı alanı kimse değiştiremezdi */
+function damga_(z) {
+  const t = typeof z === 'string' ? Date.parse(z) : NaN;
+  if (isNaN(t) || new Date(t).toISOString() !== z) return '';
+  return t > Date.now() + 6e5 ? new Date(Date.now()).toISOString() : z;
 }
 
 /** Commit iletisi: "1234567 MODEL: +1 kararlar, +2 fotograflar" */
 function ozet_(yeni, eski) {
-  const ad = [yeni.seriNo, yeni.model].filter(Boolean).join(' ') || yeni.id;
+  const ad = satir_([yeni.seriNo, yeni.model].filter(Boolean).join(' ')) || yeni.id;
   if (!eski) return ad + ': yeni proje';
   const parca = Object.keys(yeni).filter(function (k) { return Array.isArray(yeni[k]) && yeni[k].length > (eski[k] || []).length; })
     .map(function (k) { return '+' + (yeni[k].length - (eski[k] || []).length) + ' ' + k; });
@@ -548,11 +630,9 @@ function ozet_(yeni, eski) {
 function driveIste_(adres, o) {
   o.headers = Object.assign({ Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, o.headers);
   o.muteHttpExceptions = true;
+  o.timeoutSeconds = 30;
   let y;
-  try { y = UrlFetchApp.fetch(adres, o); } catch (x) {
-    console.error(x.stack || x);
-    throw hata_('GECICI', 'Google Drive\'a ulaşılamadı, yeniden denenecek.');
-  }
+  try { y = UrlFetchApp.fetch(adres, o); } catch (x) { throw googleHatasi_(x, DRIVE_GEC); }
   return driveDenetle_(y);
 }
 
@@ -563,7 +643,7 @@ function driveDenetle_(y) {
   if (kod === 404 || kod === 410) throw hata_('YOK', 'Dosya Google Drive\'da bulunamadı.');
   if (/storageQuota/i.test(metin)) throw hata_('DRIVE', 'Google Drive\'da yer kalmadı: fotoğraflar cihazda bekliyor.');
   if (/accessNotConfigured|SERVICE_DISABLED|has not been used/i.test(metin)) throw hata_('DRIVE', 'Kapıda Drive API hizmeti açık değil (KURULUM.md, "Sorun çıkarsa").');
-  if (kod === 429 || kod >= 500 || /rateLimit/i.test(metin)) throw hata_('GECICI', 'Google Drive şu an yanıt vermiyor, yeniden denenecek.');
+  if (kod === 429 || kod >= 500 || /rateLimit/i.test(metin)) throw hata_('GECICI', DRIVE_GEC);
   if (kod === 401 || kod === 403) throw hata_('DRIVE', 'Kapının Google Drive izni yok (KURULUM.md, "Sorun çıkarsa").');
   throw hata_('HATA', 'Google Drive hatası ' + kod + ': ' + metin.slice(0, 200));
 }
@@ -617,7 +697,7 @@ function projeKlasoru_(proje, ad) {
   });
 }
 
-const adTemizle_ = function (s) { return String(s || '').replace(/[\u0000-\u001f\/\\]+/g, ' ').replace(/\s+/g, ' ').trim(); };
+const adTemizle_ = function (s) { return satir_(String(s || '').replace(/[\/\\]+/g, ' ')); };
 
 /** Yükleme başlatır ya da kaldığı yeri söyler: { alinan } · dosya zaten oradaysa { bitti, drive }
     İstek { id, proje, klasor, ad, tip, boyut, sha256, olusturma } */
@@ -630,7 +710,9 @@ function dosyaBasla_(istek, ben, ayar) {
   const suren = JSON.parse(o.get('yukleme:' + istek.id) || 'null');
   if (suren && suren.sha256 === istek.sha256) {
     if (suren.drive) return { bitti: true, drive: suren.drive };
-    try { return yuklemeYaniti_(yuklemeIste_(suren, 'bytes */' + suren.boyut), suren); } catch (x) { if (x.kod !== 'YENIDEN') throw x; }
+    const y = yuklemeIste_(suren, 'bytes */' + suren.boyut);
+    if (y.getResponseCode() === 411) return { alinan: suren.alinan || 0 }; // gövdesiz istek uzunluksuz gitmiş olabilir: son bilinen yerden sürer
+    try { return yuklemeYaniti_(y, suren); } catch (x) { if (x.kod !== 'YENIDEN') throw x; }
   }
   const hazir = driveAra_('foto', istek.id, 'id,sha256Checksum');
   if (hazir && hazir.sha256Checksum === istek.sha256) return { bitti: true, drive: hazir.id };
@@ -661,12 +743,9 @@ function dosyaParca_(istek) {
 
 function yuklemeIste_(kayit, aralik, bayt) {
   // 308 burada "devam et" demektir, yönlendirme sayılmamalı
-  const o = { method: 'put', contentType: kayit.tip, headers: { 'Content-Range': aralik }, muteHttpExceptions: true, followRedirects: false };
+  const o = { method: 'put', contentType: kayit.tip, headers: { 'Content-Range': aralik }, muteHttpExceptions: true, followRedirects: false, timeoutSeconds: 60 };
   if (bayt) o.payload = bayt;
-  try { return UrlFetchApp.fetch(kayit.adres, o); } catch (x) {
-    console.error(x.stack || x);
-    throw hata_('GECICI', 'Google Drive\'a ulaşılamadı, yeniden denenecek.');
-  }
+  try { return UrlFetchApp.fetch(kayit.adres, o); } catch (x) { throw googleHatasi_(x, DRIVE_GEC); }
 }
 
 function yuklemeYaniti_(y, kayit) {
@@ -674,11 +753,13 @@ function yuklemeYaniti_(y, kayit) {
   const kod = y.getResponseCode();
   if (kod === 308) {
     const aralik = /(\d+)\s*$/.exec(baslik_(y, 'range'));
-    return { alinan: aralik ? Number(aralik[1]) + 1 : 0 };
+    kayit.alinan = aralik ? Number(aralik[1]) + 1 : 0;
+    o.put('yukleme:' + kayit.id, JSON.stringify(kayit), ALTI_SAAT);
+    return { alinan: kayit.alinan };
   }
-  if (kod >= 400 && kod < 500 && kod !== 403 && kod !== 429) {
-    o.remove('yukleme:' + kayit.id);
-    throw hata_('YENIDEN', 'Yükleme yeniden başlıyor.');
+  if (kod >= 400 && kod < 500 && kod !== 429 && !/rateLimit/i.test(y.getContentText())) {
+    o.remove('yukleme:' + kayit.id); // bu yükleme bir daha sürmez; 403 (yer ya da izin yok) aşağıda adıyla söylenir
+    if (kod !== 403) throw hata_('YENIDEN', 'Yükleme yeniden başlıyor.');
   }
   let d = json_(driveDenetle_(y));
   if (!d.sha256Checksum) d = driveJson_('get', 'files/' + d.id + '?fields=id,size,sha256Checksum');
@@ -688,7 +769,7 @@ function yuklemeYaniti_(y, kayit) {
     throw hata_('YENIDEN', 'Dosya eksik gitti, yeniden gönderiliyor.');
   }
   // Yanıt yolda kaybolursa uygulama yeniden sorar: dosya ikinci kez yüklenmesin
-  o.put('yukleme:' + kayit.id, JSON.stringify({ sha256: kayit.sha256, drive: d.id }), ALTI_SAAT);
+  o.put('yukleme:' + kayit.id, JSON.stringify({ sha256: kayit.sha256, drive: d.id }), BITEN_SN);
   return { bitti: true, drive: d.id };
 }
 
@@ -709,6 +790,14 @@ function hata_(kod, mesaj) {
   return e;
 }
 
+/** Google hizmetinin hatasını adlandırır: verilmemiş izin mi (iletisinde iznin adresi geçer), geçici sorun mu (mesaj), başka bir şey mi */
+function googleHatasi_(x, mesaj) {
+  if (x.kod) return x;
+  console.error(x.stack || x);
+  if (/googleapis\.com\/auth\//.test(x.message)) return hata_('IZIN', IZIN_EKSIK);
+  return mesaj ? hata_('GECICI', mesaj) : hata_('HATA', String(x.message || x));
+}
+
 /** İç içe çağrılmaz: içteki, dıştakinin kilidini de bırakır */
 function kilitli_(is) {
   const kilit = LockService.getScriptLock();
@@ -718,6 +807,7 @@ function kilitli_(is) {
 
 const varMi_ = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
 const uyar_ = function (kalip, v) { return typeof v === 'string' && kalip.test(v); };
+const satir_ = function (s) { return String(s || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim(); };
 
 function dizi_(v, enCok) {
   const l = v === undefined || v === null ? [] : v;

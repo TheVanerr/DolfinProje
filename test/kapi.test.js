@@ -81,10 +81,51 @@ test('kod 10 dakikada ölür; yeniden istenince aynı kod gelir; saatte 5 e-post
   assert.equal(k.postalar.length, 5);
 });
 
-test('e-posta gönderilemezse anlaşılır hata', () => {
+test('e-posta gönderilemezse anlaşılır hata; gitmeyen e-posta sınırdan sayılmaz', () => {
   const k = sahteKapi();
   k.postaBozuk = true;
-  olmadi(k.cagir('kodIste', { eposta: SAHIP }), 'GECICI');
+  for (let i = 0; i < 8; i++) olmadi(k.cagir('kodIste', { eposta: SAHIP }), 'GECICI');
+  k.postaBozuk = false;
+  assert.ok(k.gir(SAHIP));
+});
+
+test('adresi bilen biri girişi kilitlerse: kişiyi yönetici açar, kapıyı kuran günlükteki kodla girer', () => {
+  const k = sahteKapi();
+  const y = k.kur();
+  const ALI = 'ali@example.com';
+  kisiEkle(k, y, ALI);
+  for (const eposta of [ALI, SAHIP]) {
+    for (let i = 0; i < 5; i++) k.cagir('kodIste', { eposta });
+    const kod = k.sonKod();
+    for (let i = 0; i < 10; i++) k.cagir('kodGir', { eposta, kod: 'x' });
+    olmadi(k.cagir('kodIste', { eposta }), 'COK');
+    olmadi(k.cagir('kodGir', { eposta, kod }), 'COK');
+  }
+  assert.ok(k.cagir('kisiYaz', { oturum: y, eposta: ALI, ad: 'Ali', yetki: 'yazar' }).tamam);
+  assert.ok(k.gir(ALI));
+  k.postaBozuk = true;
+  k.calistir('denetle()');
+  const [, kod] = /Giriş kodunuz \(sahip@example\.com, 10 dakika geçerli\): (\d{6})/.exec(k.gunluk.join('\n'));
+  assert.ok(k.cagir('kodGir', { eposta: SAHIP, kod }).tamam);
+});
+
+test('kurulumda verilmemiş izin adıyla söylenir, yarım kurulum kaydedilmez', () => {
+  for (const izin of ['script.send_mail', 'userinfo.email']) {
+    const k = sahteKapi();
+    k.eksikIzin = izin;
+    assert.match(k.doGet(), /Google izinleri eksik/);
+    for (let i = 0; i < 6; i++) olmadi(k.cagir('kodIste', { eposta: SAHIP }), 'IZIN');
+    assert.throws(() => k.calistir('denetle()'), /eksik izni soruyor/);
+    k.eksikIzin = '';
+    assert.ok(k.kur());
+    k.eksikIzin = 'script.external_request';
+    olmadi(esitle(k, k.gir(SAHIP), { degisen: [ornek()] }), 'IZIN');
+  }
+  const k = sahteKapi({ sahip: '' }); // Google adresi boş döndürdü
+  olmadi(k.cagir('kodIste', { eposta: SAHIP }), 'IZIN');
+  assert.equal(k.ozellikler.has('KISILER'), false);
+  k.sahip = SAHIP;
+  assert.ok(k.gir(SAHIP));
 });
 
 test('oturum taklit edilemez', () => {
@@ -108,6 +149,17 @@ test('kullanılan oturum uzar, 180 gün kullanılmayan düşer', () => {
   olmadi(esitle(k, o), 'OTURUM');
 });
 
+test('IMZA silinince bütün oturumlar düşer; kişiler, GitHub anahtarı ve kayıtlar durur', () => {
+  const k = sahteKapi();
+  const y = k.kur();
+  const ali = kisiEkle(k, y, 'ali@example.com');
+  const p = ornek();
+  esitle(k, ali, { degisen: [p] });
+  k.ozellikler.delete('IMZA');
+  for (const o of [y, ali]) olmadi(esitle(k, o), 'OTURUM');
+  assert.ok(esitle(k, k.gir('ali@example.com')).liste[p.id]);
+});
+
 /* ── Kişiler ve yetki ── */
 
 test('yetkiler: okur yazamaz, yazar yönetemez', () => {
@@ -122,9 +174,11 @@ test('yetkiler: okur yazamaz, yazar yönetemez', () => {
   olmadi(k.cagir('dosyaBasla', { oturum: okur }), 'YETKI');
   for (const islem of ['kisiler', 'kisiYaz', 'kisiSil', 'kapiDurumu', 'anahtarYaz']) olmadi(k.cagir(islem, { oturum: yazar }), 'YETKI');
   olmadi(k.cagir('kisiler'), 'OTURUM');
+  k.ozellikler.set('KISILER', k.ozellikler.get('KISILER').replace('"okur"', '"kral"')); // elle yanlış yazılmış
+  olmadi(esitle(k, okur), 'YETKI');
 });
 
-test('çıkarılan kişi hemen dışarıda; yeniden eklenirse eski oturumu geçmez, adı eski kararlarda kalır', () => {
+test('çıkarılan kişi hemen dışarıda; yeniden eklense de eski cihazı boşaltılır, adı eski kararlarda kalır', () => {
   const k = sahteKapi();
   const y = k.kur();
   const ali = kisiEkle(k, y, 'ali@example.com');
@@ -134,7 +188,7 @@ test('çıkarılan kişi hemen dışarıda; yeniden eklenirse eski oturumu geçm
   assert.equal(esitle(k, y, { ilk: true }).kisiler.find((x) => x.e === 'ali@example.com').a, 'Ali Örnek');
   k.ilerlet(1000);
   const yeni = kisiEkle(k, y, 'ali@example.com');
-  olmadi(esitle(k, ali), 'OTURUM');
+  olmadi(esitle(k, ali), 'KALDIRILDI');
   assert.ok(esitle(k, yeni).tamam);
 });
 
@@ -175,6 +229,7 @@ test('GitHub anahtarı denenmeden saklanmaz', () => {
   const d = k.cagir('kapiDurumu', { oturum: y });
   assert.deepEqual([d.github, d.driveDolu, d.driveToplam], [true, 6442450944, 16106127360]);
   assert.ok(!JSON.stringify([d, esitle(k, y, { ilk: true })]).includes(k.github.anahtar), 'anahtar dışarı sızmamalı');
+  assert.ok(sahteKapi({ github: sahteGithub({ anahtar: `github_pat_${'aB3_'.repeat(150)}.-` }) }).kur(), 'GitHub anahtar biçimini uzatırsa da alınmalı');
 });
 
 /* ── Eşitleme ── */
@@ -201,8 +256,8 @@ test('yazan taklit edilemez; düzelten ayrıca işlenir', () => {
   const k = sahteKapi();
   const yon = k.kur();
   const ali = kisiEkle(k, yon, 'ali@example.com');
-  const sahte = { yazan: 'patron@example.com', degistiren: 'patron@example.com' };
-  const adlar = (x) => [x, ...x.kararlar].map((r) => [r.yazan, r.degistiren]);
+  const sahte = { yazan: 'patron@example.com', degistiren: 'patron@example.com', yapan: 'patron@example.com' };
+  const adlar = (x) => [x, ...x.kararlar].map((r) => { assert.equal(r.yapan, undefined); return [r.yazan, r.degistiren]; });
   const gonder = (p) => esitle(k, ali, { degisen: [{ ...p, ...sahte, kararlar: p.kararlar.map((r) => ({ ...r, ...sahte })) }] }).projeler[0];
   const s = gonder(ornek({ kararlar: [karar('k1', 'eski'), karar('k2', 'durur')] }));
   assert.deepEqual(adlar(s), Array(3).fill(['ali@example.com', undefined]));
@@ -213,6 +268,83 @@ test('yazan taklit edilemez; düzelten ayrıca işlenir', () => {
   const s2 = esitle(k, yon, { degisen: [s] }).projeler[0];
   assert.deepEqual(s2.kararlar.map((x) => [x.metin, x.yazan, x.degistiren]), [['yeni', 'ali@example.com', SAHIP], ['durur', 'ali@example.com', undefined]]);
   assert.equal(s2.degistiren, undefined, 'karar değişince proje değişmiş sayılmaz');
+});
+
+test('"yapıldı" diyenin adı taklit edilemez', () => {
+  const k = sahteKapi();
+  const yon = k.kur();
+  const ali = kisiEkle(k, yon, 'ali@example.com');
+  const yapan = (oturum, p, alanlar) => {
+    alanYaz(p.kararlar[0], alanlar);
+    const s = esitle(k, oturum, { degisen: [p] }).projeler[0];
+    return [s, s.kararlar[0].yapan];
+  };
+  let [p, kim] = yapan(ali, ornek({ kararlar: [karar('k1', 'm')] }), { yapildi: 'x', yapan: SAHIP });
+  assert.equal(kim, 'ali@example.com');
+  [p, kim] = yapan(ali, p, { yapan: SAHIP });
+  assert.equal(kim, 'ali@example.com', 'işaret değişmeden yalnız ad değişmez');
+  [p, kim] = yapan(yon, p, { yapildi: null, yapan: 'x' });
+  assert.equal(kim, null);
+  [p, kim] = yapan(yon, p, { yapildi: 'y' });
+  assert.equal(kim, SAHIP);
+  [p, kim] = yapan(ali, p, { metin: 'düzeltme' });
+  assert.equal(kim, SAHIP);
+});
+
+test('bozuk kayıt listesi başkasının kararını silemez, başkasının adını taşıyamaz', () => {
+  const k = sahteKapi();
+  const ali = kisiEkle(k, k.kur(), 'ali@example.com');
+  const p = ornek({ kararlar: [karar('k1', 'asıl')], toplantilar: [{ id: 't1', gundem: 'kapının bilmediği bir liste' }] });
+  esitle(k, k.gir(SAHIP), { degisen: [p] });
+  const gonder = (ek) => esitle(k, ali, { degisen: [{ id: p.id, ...ek }] }).projeler[0];
+  const an = { kararlar: new Date(Date.now() + 1000).toISOString(), toplantilar: new Date(Date.now() + 1000).toISOString() };
+  for (const kotu of [5, null, 'x', {}, ['x'], [5], [{ id: 0 }], [{ id: '../x' }], [{ metin: 'kimliksiz' }], [[]]]) {
+    const s = gonder({ an, kararlar: kotu, toplantilar: kotu });
+    assert.deepEqual([s.kararlar.map((x) => x.metin), s.toplantilar[0].id], [['asıl'], 't1'], JSON.stringify(kotu));
+  }
+  const yeni = esitle(k, ali, { degisen: [{ id: 'yeni-1', kararlar: 5, fotograflar: 'x' }] }).projeler[0];
+  assert.deepEqual([yeni.kararlar, yeni.fotograflar], [undefined, undefined], 'yeni projede de liste olmayan alınmaz: cihazlar listeye güvenir');
+  const sahte = { ...karar('k2', 'sahte', { yazan: SAHIP, degistiren: SAHIP }), yorumlar: [{ id: 'y1', metin: 'iç içe', yazan: SAHIP }] };
+  const s = gonder({ kararlar: [{ id: 0, silindi: true }, sahte, 5], toplantilar: [{ id: 't2', yazan: SAHIP }, { gundem: 'kimliksiz' }] });
+  assert.deepEqual(s.kararlar.map((x) => [x.metin, x.yazan, x.degistiren]), [['asıl', SAHIP, undefined], ['sahte', 'ali@example.com', undefined]]);
+  assert.equal(s.kararlar[1].yorumlar[0].yazan, 'ali@example.com');
+  assert.deepEqual(s.toplantilar.map((x) => x.yazan), [SAHIP, 'ali@example.com']);
+});
+
+test('uydurma ya da ileri tarihli damga alanı kilitleyemez', () => {
+  for (const damga of ['zzz', 9, { a: 1 }, 'Dec 17, 2025', '2099-12-17', '2099-02-30T00:00:00.000Z', '2099-01-01T00:00:00.000Z', '9999-12-31T23:59:59.999Z', '+010000-01-01T00:00:00.000Z']) {
+    const k = sahteKapi();
+    const y = k.kur();
+    const ali = kisiEkle(k, y, 'ali@example.com');
+    const p = ornek({ kararlar: [karar('k1', 'asıl')] });
+    esitle(k, y, { degisen: [p] });
+    assert.ok(esitle(k, ali, { degisen: [{ id: p.id, kararlar: [{ id: 'k1', metin: 'bozuldu', an: { metin: damga } }] }] }).tamam);
+    const s = k.github.proje(p.id);
+    alanYaz(s.kararlar[0], { metin: 'düzeltildi' });
+    assert.equal(esitle(k, y, { degisen: [s] }).projeler[0].kararlar[0].metin, 'düzeltildi', JSON.stringify(damga));
+  }
+});
+
+test('GitHub son kaydı henüz göstermiyorsa proje yeni sanılıp ezilmez', () => {
+  const k = sahteKapi();
+  const y = k.kur();
+  assert.deepEqual(esitle(k, y).liste, {}, 'hiç proje yokken liste boştur');
+  const p = ornek({ kararlar: [karar('k1', 'duran')] });
+  esitle(k, y, { degisen: [p] });
+  const yeni = { ...p, kararlar: [karar('k2', 'yeni')] };
+  k.github.geride = k.github.bas;
+  olmadi(esitle(k, y, { degisen: [yeni] }), 'GECICI');
+  olmadi(esitle(k, y), 'GECICI');
+  olmadi(k.cagir('projeler', { oturum: y, shalar: ['0'.repeat(40)] }), 'GECICI');
+  k.github.geride = '';
+  assert.deepEqual(esitle(k, y, { degisen: [yeni] }).projeler[0].kararlar.map((x) => x.metin), ['duran', 'yeni']);
+});
+
+test('kapıda geçen süre cihazın saat farkı sayılmaz', () => {
+  const k = sahteKapi();
+  const y = k.kur();
+  k.github.olay = () => { k.ilerlet(20e3); };
+  assert.ok(Math.abs(esitle(k, y, { degisen: [ornek()] }).saat - k.saat()) < 1000);
 });
 
 test('aynı karara iki cihazdan ayrı ayrı dokunulursa ikisi de kalır', () => {
@@ -291,11 +423,13 @@ test('küçük resimler aynı commit\'te gider, toplu okunur', () => {
 test('bozuk kayıt kabul edilmez, tehlikeli alan adı düşer', () => {
   const k = sahteKapi();
   const y = k.kur();
-  for (const p of [null, {}, { id: '../x' }, { id: 'ÜÜÜÜÜ' }, ornek({ kararlar: [{ id: '../../x' }] })]) olmadi(esitle(k, y, { degisen: [p] }), 'GECERSIZ');
+  for (const p of [null, {}, { id: '../x' }, { id: 'ÜÜÜÜÜ' }, ornek({ firma: 'x'.repeat(3e6) })]) olmadi(esitle(k, y, { degisen: [p] }), 'GECERSIZ');
   const p = JSON.parse(`{"id":"iyi-proje","__proto__":{"a":1},"a b":1,"kararlar":[],"etiketler":["x","y"],"yeniAlan":5}`);
   const s = esitle(k, y, { degisen: [p] }).projeler[0];
   assert.deepEqual(Object.keys(s).sort(), ['etiketler', 'id', 'kararlar', 'yazan', 'yeniAlan']);
   assert.deepEqual(s.etiketler, ['x', 'y'], 'ileride eklenecek alanlar kapıyı yeniden dağıtmadan çalışmalı');
+  esitle(k, y, { degisen: [ornek({ seriNo: '12\n34\u0000', model: 'M\t1' })] });
+  assert.equal(k.github.commitler()[0].message, '12 34 M 1: yeni proje');
 });
 
 test('elle bozulmuş proje dosyası ötekileri durdurmaz', () => {
@@ -307,6 +441,23 @@ test('elle bozulmuş proje dosyası ötekileri durdurmaz', () => {
   k.ilerlet(301e3);
   const { liste } = esitle(k, y);
   assert.deepEqual(k.cagir('projeler', { oturum: y, shalar: [liste.bozuk, liste[p.id]] }).projeler.map((x) => x && x.id), [null, p.id]);
+  // Bozulan dosya, Git geçmişindeki son sağlam hâliyle onarılır: kararlar ve yazanları durur
+  const ali = kisiEkle(k, y, 'ali@example.com');
+  esitle(k, ali, { degisen: [{ ...p, kararlar: [karar('k0', 'duran')] }] });
+  for (const bozuk of ['{bozuk', '', '[]', '5']) k.github.disaridan(`projeler/${p.id}.json`, bozuk || '{');
+  const onarilan = esitle(k, y, { degisen: [{ ...p, kararlar: [karar('k1', 'cihazdaki')] }] }).projeler[0];
+  assert.deepEqual(onarilan.kararlar.map((x) => [x.metin, x.yazan]), [['duran', 'ali@example.com'], ['cihazdaki', SAHIP]]);
+  assert.deepEqual(k.github.proje(p.id), onarilan);
+  // Geçmişte de okunabilen hâli yoksa cihazdaki kopya yazılır
+  k.github.disaridan('projeler/elle-1.json', 'x');
+  assert.equal(esitle(k, y, { degisen: [{ id: 'elle-1', kararlar: [karar('k1', 'cihazdaki')] }] }).projeler[0].kararlar[0].metin, 'cihazdaki');
+  p.kararlar = [karar('k1', 'cihazdaki')];
+  // Elle eklenmiş kimliksiz kayıt öteki kayıtları düşürmez, cihazlara da gitmez
+  k.github.disaridan(`projeler/${p.id}.json`, JSON.stringify({ ...p, id: 'baska', kararlar: [{ metin: 'kimliksiz' }, karar('k2', 'elle')] }));
+  const sha = gitSha(k.github.oku(`projeler/${p.id}.json`));
+  assert.deepEqual(k.cagir('projeler', { oturum: y, shalar: [sha] }).projeler[0].kararlar.map((x) => x.metin), ['elle']);
+  const s = esitle(k, y, { degisen: [p] }).projeler[0];
+  assert.deepEqual([s.id, ...s.kararlar.map((x) => x.metin)], [p.id, 'elle', 'cihazdaki']);
 });
 
 test('GitHub hataları: kopuk, sınır, süresi dolmuş anahtar', () => {
@@ -337,6 +488,7 @@ test('kapı ve uygulama aynı sonucu ve aynı metni üretir', async () => {
     for (const a of alanlar) if (Math.random() < 0.6) { r[a] = deger(); const d = damga(); if (d) r.an[a] = d; }
     return r;
   };
+  const doluListe = (v) => Array.isArray(v) && v.length > 0 && !!v[0].id;
   const uret = () => ({ ...kayit('proje'), kararlar: ['k1', 'k2', 'k3'].filter(() => Math.random() < 0.7).map(kayit) });
   for (let i = 0; i < 400; i++) {
     const a = uret();
@@ -344,6 +496,7 @@ test('kapı ve uygulama aynı sonucu ve aynı metni üretir', async () => {
     const metin = metneCevir(birlestir(a, b));
     assert.equal(kapida(JSON.stringify(a), JSON.stringify(b)), metin);
     const s = birlestir(a, b);
+    for (const ad of alanlar.slice(0, -1)) if (doluListe(a[ad]) || doluListe(b[ad])) assert.ok(doluListe(s[ad]), 'kayıt listesinin yerine başka değer geçmemeli');
     assert.equal(metneCevir(birlestir(s, s)), metin, 'sonuç kendisiyle birleşince değişmemeli');
     assert.equal(metneCevir(birlestir(a, s)), metin, 'aynı değişiklik ikinci kez gelince sonuç değişmemeli');
   }
@@ -391,6 +544,40 @@ test('yarım kalan yükleme kaldığı yerden sürer', () => {
   assert.equal(bastan.alinan, 0);
   assert.ok(gonder(k, y, bayt, bastan).bitti);
   assert.equal(k.drive.yollar().length, 1);
+});
+
+test('yükleme sürerken yer biterse: adıyla söylenir, yer açılınca baştan gider; hız sınırında kaldığı yerden', () => {
+  const k = sahteKapi();
+  const y = k.kur();
+  const bayt = rastgele(PARCA * 3);
+  const basla = () => k.cagir('dosyaBasla', { oturum: y, ...bilgi(bayt) });
+  const { alinan } = gonder(k, y, bayt, basla(), 1);
+  const ret = (reason) => (yontem) => (yontem === 'put' ? { status: 403, headers: {}, body: Buffer.from(JSON.stringify({ error: { errors: [{ reason }] } })) } : null);
+  const parca = () => k.cagir('dosyaParca', { oturum: y, id: 'f1', bas: alinan, veri: bayt.subarray(alinan, alinan + PARCA).toString('base64') });
+  k.drive.olay = ret('userRateLimitExceeded');
+  olmadi(parca(), 'GECICI');
+  k.drive.olay = null;
+  assert.equal(basla().alinan, alinan);
+  k.drive.olay = ret('storageQuotaExceeded');
+  assert.match(parca().mesaj, /yer kalmadı/);
+  k.drive.olay = null;
+  const bastan = basla();
+  assert.equal(bastan.alinan, 0, 'kapanmış yükleme sürdürülmeye çalışılmamalı');
+  assert.ok(gonder(k, y, bayt, bastan).bitti);
+});
+
+test('Google gövdesiz durum sorusunu kabul etmezse (411) yükleme son bilinen yerden sürer', () => {
+  const k = sahteKapi();
+  const y = k.kur();
+  const bayt = rastgele(PARCA * 3);
+  k.drive.olay = (yontem, u, b, govde) => (yontem === 'put' && !govde ? { status: 411, headers: {}, body: Buffer.from('Length Required') } : null);
+  const basla = () => k.cagir('dosyaBasla', { oturum: y, ...bilgi(bayt) });
+  basla();
+  assert.equal(basla().alinan, 0);
+  gonder(k, y, bayt, { alinan: 0 }, 2);
+  const devam = basla();
+  assert.equal(devam.alinan, PARCA * 2);
+  assert.ok(gonder(k, y, bayt, devam).bitti);
 });
 
 test('biten yüklemenin yanıtı kaybolursa ikinci kopya oluşmaz', () => {

@@ -5,7 +5,7 @@
    Foto  = { id, ad, uzanti, tip, boyut, en, boy, kucuk, kararId, olusturma, silindi, drive, sha256 (Drive'a ulaşınca) }
 
    Oluşturulduktan sonra alanlar yalnız alanYaz ile değişir: kayit.an = { alan: değiştiği an } birleştirmenin ölçüsüdür.
-   yazan ve degistiren alanlarını kapı işler. Silme bir işarettir (silindi: true): kayıt dosyada kalır, başka cihazın
+   yazan, degistiren ve yapan alanlarını kapı işler. Silme bir işarettir (silindi: true): kayıt dosyada kalır, başka cihazın
    eski kopyası onu geri getiremez. */
 
 let saatFarki = 0;
@@ -62,7 +62,8 @@ function listeBirlestir(bizdeki, depodaki) {
   return [...new Set([...d.keys(), ...b.keys()])].map((id) => birlestir(b.get(id) || {}, d.get(id) || {}));
 }
 
-/** Alan alan yeni olan kalır, eşitlikte depodaki kalır; hiçbir karar ya da fotoğraf düşmez */
+/** Alan alan yeni olan kalır, eşitlikte depodaki kalır. Hiçbir karar ya da fotoğraf düşmez: dolu bir kayıt listesinin
+    karşısına gelen başka değer yok sayılır */
 export function birlestir(bizdeki, depodaki) {
   const b = { __proto__: null, ...bizdeki.an };
   const d = { __proto__: null, ...depodaki.an };
@@ -70,12 +71,14 @@ export function birlestir(bizdeki, depodaki) {
   const an = {};
   for (const k of new Set([...Object.keys(bizdeki), ...Object.keys(depodaki)])) {
     if (k === 'an' || !/^[A-Za-z][A-Za-z0-9]{0,30}$/.test(k)) continue;
-    const bv = Object.hasOwn(bizdeki, k);
-    const dv = Object.hasOwn(depodaki, k);
+    const bl = Object.hasOwn(bizdeki, k) && kayitListesi(bizdeki[k]);
+    const dl = Object.hasOwn(depodaki, k) && kayitListesi(depodaki[k]);
+    const bv = Object.hasOwn(bizdeki, k) && (bl || !dl || !depodaki[k].length);
+    const dv = Object.hasOwn(depodaki, k) && (dl || !bl || !bizdeki[k].length);
     const yeni = !dv || (bv && (b[k] || '') > (d[k] || ''));
     const z = yeni ? b[k] : d[k];
     if (z) an[k] = z;
-    if ((!bv || kayitListesi(bizdeki[k])) && (!dv || kayitListesi(depodaki[k]))) sonuc[k] = listeBirlestir(bv ? bizdeki[k] : [], dv ? depodaki[k] : []);
+    if ((bl || !bv) && (dl || !dv)) sonuc[k] = listeBirlestir(bv ? bizdeki[k] : [], dv ? depodaki[k] : []);
     else sonuc[k] = yeni ? bizdeki[k] : depodaki[k];
   }
   if (Object.keys(an).length) sonuc.an = an;
@@ -96,11 +99,14 @@ export const metneCevir = (proje) => `${JSON.stringify(sirala(proje), null, 2)}\
 
 /* ── Okuma ── */
 
+/** Bozuk yazılmış tek bir kayıt ekranları durdurmasın: gereken alanları yazı olmayan kayıt gösterilmez */
+const gecerli = (...alanlar) => (k) => !k.silindi && alanlar.every((a) => typeof k[a] === 'string');
+
 /** Yeni toplantı üstte; aynı toplantıda yazılış sırası */
-export const kararlar = (proje) => proje.kararlar.filter((k) => !k.silindi)
+export const kararlar = (proje) => proje.kararlar.filter(gecerli('metin', 'tarih', 'olusturma'))
   .sort((a, b) => b.tarih.localeCompare(a.tarih) || a.olusturma.localeCompare(b.olusturma));
 
-export const fotograflar = (proje) => proje.fotograflar.filter((f) => !f.silindi)
+export const fotograflar = (proje) => proje.fotograflar.filter(gecerli('olusturma'))
   .sort((a, b) => b.olusturma.localeCompare(a.olusturma) || b.id.localeCompare(a.id));
 
 export function kapakFotosu(proje) {
@@ -110,6 +116,7 @@ export function kapakFotosu(proje) {
 
 export const sonHareket = (proje) => [proje, ...proje.kararlar, ...proje.fotograflar]
   .flatMap((k) => [k.olusturma, ...Object.values(k.an || {})])
+  .filter((an) => typeof an === 'string')
   .reduce((son, an) => (an > son ? an : son), '');
 
 /** "Ali, Veli" → iki kişi */
@@ -120,7 +127,7 @@ export const gecikti = (karar, bugun) => !!karar.termin && !karar.yapildi && kar
 /** Süren projelerin yapılmamış kararları, proje proje; termini en yakın olan üstte, terminsizler sonda */
 export function acikKararlar(projeler, sorumlu = '') {
   const aranan = sade(sorumlu);
-  const sira = (a, b) => (a.termin || '9').localeCompare(b.termin || '9') || a.tarih.localeCompare(b.tarih) || a.olusturma.localeCompare(b.olusturma);
+  const sira = (a, b) => String(a.termin || '9').localeCompare(String(b.termin || '9')) || a.tarih.localeCompare(b.tarih) || a.olusturma.localeCompare(b.olusturma);
   return projeler.filter((p) => !p.bitti)
     .map((proje) => ({ proje, kararlar: kararlar(proje).filter((k) => !k.yapildi && (!aranan || sorumlular(k).some((s) => sade(s) === aranan))).sort(sira) }))
     .filter((g) => g.kararlar.length)

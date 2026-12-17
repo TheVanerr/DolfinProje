@@ -3,7 +3,7 @@
 
 import { bugun, h, tarihSaat } from './arac.js';
 import { acikKararlar, gecikti } from './cekirdek.js';
-import { acilisIletisi, cihaziBosalt, depo, guvenli, ilkEsitleme, kapili, oturum } from './baglam.js';
+import { acilisIletisi, depo, guvenli, ilkEsitleme, kapili, oturum } from './baglam.js';
 import { bakiciAc, bakiciKapat, resimleriTamamla } from './fotolar.js';
 import { girisFormu } from './giris.js';
 import { acikSayfasi, listeSayfasi } from './liste.js';
@@ -103,7 +103,6 @@ function durumCiz(s) {
   d.className = `durum ${sinif}`;
   d.textContent = yazi;
   d.title = s.mesaj || (s.son ? `Son eşitleme: ${tarihSaat(s.son)}` : 'Hesap ve eşitleme');
-  if (s.kod === 'KALDIRILDI') { guvenli(cihaziBosalt)('Bu adresin erişimi kaldırılmış. Bu cihazdaki kayıtlar silindi.'); return; }
   if (s.durum === 'esitleniyor') return; // şerit sonucu bekler, yanıp sönmez
   const uyari = s.durum === 'yerel' ? { yazi: 'Ortak kayıt henüz kurulmadı: kayıtlar yalnız bu cihazda.' }
     : s.durum === 'giris' && oturum.ben ? { yazi: 'Oturum kapanmış: kayıtlar bu cihazda bekliyor.', dugme: 'Giriş yap', tikla: girisPenceresi }

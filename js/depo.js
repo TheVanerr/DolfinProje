@@ -6,22 +6,24 @@ import { alanYaz, birlestir, metneCevir, saatAyarla } from './cekirdek.js';
 import { base64, baytlar, gitKimligi, ozet } from './kapi.js';
 
 const TOPLU = 10; // bir istekte giden proje ve küçük resim sayısı
-const PROJE_INDIR = 40;
+const PROJE_INDIR = 30;
 const KUCUK_INDIR = 24;
 const PARCA = 4 * 1024 * 1024; // 256 KB'nin katı olmalı (Drive kuralı)
+const PARCA_AZ = 256 * 1024;
 const SAKLANAN_BAYT = 500e6;
 const YENIDEN_MS = 60000;
 const ISTEK_MS = 90000;
-const PARCA_MS = 240000;
+const PARCA_MS = 120000;
 const TANIT_MS = 6 * 3600e3;
 
 const orijinalYolu = (pid, foto) => `projeler/${pid}/fotograflar/${foto.id}.${foto.uzanti}`;
 const kucukYolu = (pid, foto) => `projeler/${pid}/kucuk/${foto.id}.jpg`;
 const gecici = (mesaj) => Object.assign(new Error(mesaj), { kod: 'GECICI' });
 
-/** cagir: kapıya istek (yoksa kayıtlar yalnız bu cihazda kalır) · tanit: kapının kişi ve yetki bilgisi gelince çağrılır */
+/** cagir: kapıya istek (yoksa kayıtlar yalnız bu cihazda kalır) · tanit: kapının kişi ve yetki bilgisi gelince çağrılır ·
+    tanitGerek: kapıda bilinen bir sorun var, bilgi her eşitlemede yeniden istensin */
 export function depoKur({
-  yerel, cagir = null, girisVar = () => true, yazabilir = () => true, tanit = () => {},
+  yerel, cagir = null, girisVar = () => true, yazabilir = () => true, tanit = () => {}, tanitGerek = () => false,
   kilit = (fn) => fn(), gecikmeMs = 1200, saklanan = SAKLANAN_BAYT, parca = PARCA
 }) {
   const durum = { durum: cagir ? 'bosta' : 'yerel', kod: '', mesaj: '', bekleyen: 0, son: null };
@@ -32,6 +34,7 @@ export function depoKur({
   let yeniden = false;
   let acil = false; // kullanıcı yazdı: büyük fotoğrafın bitmesini beklemesin
   let sonTanitim = 0;
+  let boy = parca;
 
   function bildir(yama) {
     Object.assign(durum, yama);
@@ -44,6 +47,14 @@ export function depoKur({
     clearTimeout(zamanlayici);
     zamanlayici = setTimeout(() => esitle(), ms);
     zamanlayici.unref?.();
+  }
+
+  /** Fotoğraf parçası isteği. Çekim zayıfsa parça süresine yetişemez: sonraki denemeler küçük parçayla sürer */
+  async function parcaIste(islem, alanlar, bu) {
+    try { return await cagir(islem, alanlar, PARCA_MS); } catch (e) {
+      if (e.yavas) boy = Math.min(boy, Math.max(PARCA_AZ, bu / 4));
+      throw e;
+    }
   }
 
   /* ── Yazma ── */
@@ -109,13 +120,22 @@ export function depoKur({
 
   const durumOku = async (ad) => ((await yerel.oku('durum', ad)) || {}).deger || null;
 
-  /** Yerel kayıt hiç ezilmez, birleştirilir; gönderirken yeniden değiştiyse kirli kalır, sonraki turda gider */
-  async function gelenYaz(gelen, taban) {
+  /** Gönderilen her karar ve fotoğraf yanıtta var mı */
+  const eksiksiz = (yanit, giden) => ['kararlar', 'fotograflar'].every((liste) => {
+    const gelenler = new Set(yanit[liste].map((r) => r.id));
+    return giden[liste].every((r) => gelenler.has(r.id));
+  });
+
+  /** Yerel kayıt ezilmez, birleştirilir; gönderirken yeniden değiştiyse kirli kalır, sonraki turda gider.
+      giden: kapıya gönderilen hâli. Yerel kayıt hâlâ oysa ve hiçbir kaydı eksilmediyse yanıt olduğu gibi alınır: kapı ileri
+      tarihli bir damgayı düzeltmiş olabilir, birleştirilse o damga hep kazanır ve proje hiç gönderilmiş sayılmazdı */
+  async function gelenYaz(gelen, { taban, giden } = {}) {
     const p = { ...gelen, kararlar: gelen.kararlar || [], fotograflar: gelen.fotograflar || [] };
     const metin = metneCevir(p);
     const sha = taban || (await gitKimligi(metin));
+    const gidenMetin = giden && eksiksiz(p, giden) && metneCevir(giden);
     await yerel.degistir('projeler', p.id, (k) => {
-      const proje = k ? birlestir(k.proje, p) : p;
+      const proje = !k || metneCevir(k.proje) === gidenMetin ? p : birlestir(k.proje, p);
       return { id: p.id, proje, taban: sha, kirli: metneCevir(proje) !== metin };
     });
   }
@@ -129,7 +149,7 @@ export function depoKur({
         const grup = eksik.splice(0, PROJE_INDIR);
         const { projeler } = await cagir('projeler', { shalar: grup.map(([, sha]) => sha) }, ISTEK_MS);
         const gelenler = projeler.map((p, i) => [p, grup[i][1]]).filter(([p], i) => p && p.id === grup[i][0]);
-        for (const [p, sha] of gelenler) await gelenYaz(p, sha);
+        for (const [p, taban] of gelenler) await gelenYaz(p, { taban });
         veriBildir(gelenler.map(([p]) => p.id));
       }
     };
@@ -150,15 +170,19 @@ export function depoKur({
         const [, p, , dosya] = b.yol.split('/');
         if (k) kucukler.push({ p, f: dosya.replace(/\.jpg$/, ''), v: base64(new Uint8Array(k.veri)) });
       }
-      const ilk = Date.now() - sonTanitim > TANIT_MS;
+      const ilk = tanitGerek() || Date.now() - sonTanitim > TANIT_MS;
       const y = await cagir('esitle', { bas: await durumOku('bas'), ilk, degisen: kirli.map((k) => k.proje), kucukler }, ISTEK_MS);
       saatAyarla(y.saat);
       if (ilk) { sonTanitim = Date.now(); tanit(y); }
-      for (const p of y.projeler || []) await gelenYaz(p);
+      for (const [i, k] of kirli.entries()) {
+        const p = (y.projeler || [])[i];
+        if (!p || p.id !== k.id) throw new Error('Kapının yanıtı anlaşılamadı, yeniden denenecek.');
+        await gelenYaz(p, { giden: k.proje });
+      }
       for (const b of kucuk) await yerel.degistir('dosyaBilgi', b.yol, (k) => ({ ...k, bekliyor: false }));
       if (y.liste) await listeAl(y.liste);
       await yerel.yaz('durum', { ad: 'bas', deger: y.bas }); // en son: yarıda kesilirse liste yeniden istenir
-      veriBildir((y.projeler || []).map((p) => p.id));
+      veriBildir(kirli.map((k) => k.id));
       await bekleyenSay();
     }
     throw gecici('Kayıtların bir kısmı gönderildi, devamı birazdan.');
@@ -184,7 +208,7 @@ export function depoKur({
         if (acil) await yazilar();
         const bas = y.alinan;
         try {
-          y = await cagir('dosyaParca', { id: foto.id, bas, veri: base64(bayt.subarray(bas, bas + parca)) }, PARCA_MS);
+          y = await parcaIste('dosyaParca', { id: foto.id, bas, veri: base64(bayt.subarray(bas, bas + boy)) }, boy);
         } catch (e) {
           if (e.kod !== 'YENIDEN') throw e;
           y = await basla();
@@ -229,6 +253,16 @@ export function depoKur({
     }
   }
 
+  const tur = () => kilit(async () => { await yazilar(); await orijinaller(); });
+  /** Yazma yetkisi kaldırıldıysa yeni yetki öğrenilir: yazdıkları cihazda kalır, başkalarının yazdıkları gelmeyi sürdürür */
+  async function turla() {
+    try { await tur(); } catch (e) {
+      if (e.kod !== 'YETKI') throw e;
+      tanit(await cagir('esitle', { bas: null, ilk: true }, ISTEK_MS));
+      await tur();
+    }
+  }
+
   function esitle() {
     if (!cagir) return Promise.resolve({ ...durum });
     if (suren) {
@@ -245,7 +279,7 @@ export function depoKur({
       try {
         do {
           yeniden = false;
-          await kilit(async () => { await yazilar(); await orijinaller(); });
+          await turla();
         } while (yeniden);
         await yerAc();
         await bekleyenSay();
@@ -327,8 +361,9 @@ export function depoKur({
     const isci = async () => {
       while (sirada < bayt.length) {
         const bas = sirada;
-        sirada += parca;
-        const gelen = baytlar((await cagir('dosyaOku', { drive: foto.drive, bas, boy: parca }, PARCA_MS)).veri);
+        const bu = boy;
+        sirada += bu;
+        const gelen = baytlar((await parcaIste('dosyaOku', { drive: foto.drive, bas, boy: bu }, bu)).veri);
         bayt.set(gelen.subarray(0, bayt.length - bas), bas);
         inen += gelen.length;
         ilerleme(inen / bayt.length);

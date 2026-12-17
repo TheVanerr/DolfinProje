@@ -12,9 +12,10 @@ export const kapili = !!KAPI;
 
 /** { anahtar, ben: { e: adres, a: ad, y: yetki }, kisiler: [{ e, a }], githubBitis, drive } */
 export const oturum = (() => { try { return JSON.parse(localStorage.getItem(OTURUM)) || {}; } catch { return {}; } })();
+let bosaltma = null;
 export function oturumYaz(yama) {
   Object.assign(oturum, yama);
-  localStorage.setItem(OTURUM, JSON.stringify(oturum));
+  if (!bosaltma) localStorage.setItem(OTURUM, JSON.stringify(oturum)); // çıkarken yoldan gelen yanıt oturumu geri yazmasın
 }
 export const yazabilir = () => !oturum.ben || oturum.ben.y !== 'okur';
 export const yonetici = () => !!oturum.ben && oturum.ben.y === 'yonetici';
@@ -25,8 +26,11 @@ export const cagir = iste && (async (...a) => {
   try {
     return await iste(...a);
   } catch (e) {
-    if (e.kod === 'OTURUM' || e.kod === 'KALDIRILDI') oturumYaz({ anahtar: '' });
+    if (e.kod === 'KALDIRILDI') cihaziBosalt('Bu cihazın erişimi kaldırıldı, içindeki kayıtlar silindi.');
+    if (e.kod === 'OTURUM') oturumYaz({ anahtar: '' });
     throw e;
+  } finally {
+    await bosaltma; // cihaz boşaltılıyorsa bekleyen iş sürmesin
   }
 });
 
@@ -34,19 +38,28 @@ const yerel = tarayiciYerel('dolfinproje');
 export const depo = depoKur({
   yerel, cagir, yazabilir,
   girisVar: () => !!oturum.anahtar,
-  tanit: (y) => oturumYaz({ ben: y.ben, kisiler: y.kisiler, githubBitis: y.githubBitis, drive: y.drive || '' }),
+  tanit: (y) => {
+    const yetki = oturum.ben && oturum.ben.y;
+    oturumYaz({ ben: y.ben, kisiler: y.kisiler, githubBitis: y.githubBitis, drive: y.drive || '' });
+    if (yetki && yetki !== y.ben.y) location.reload(); // düğmeler yeni yetkiye göre çizilsin
+  },
+  tanitGerek: () => !!oturum.drive, // sorun giderilince uyarı kendiliğinden kalksın
   kilit: navigator.locks ? (fn) => navigator.locks.request('dolfinproje-esitle', fn) : undefined
 });
 
 /** İlk eşitleme bitene kadar boş ekran "proje yok" demez */
 export const ilkEsitleme = () => { const s = depo.durum(); return !s.son && (s.durum === 'bosta' || s.durum === 'esitleniyor'); };
 
-/** Çıkışta ve erişim kaldırılınca: bu cihazda hiçbir kayıt kalmaz */
-export async function cihaziBosalt(ileti = '') {
-  await yerel.bosalt();
-  for (const ad of Object.keys(localStorage)) if (ad.startsWith('dolfinproje_')) localStorage.removeItem(ad);
-  if (ileti) localStorage.setItem(ILETI, ileti);
-  location.replace(location.pathname);
+/** Çıkışta ve erişim kaldırılınca: bu cihazda hiçbir kayıt kalmaz. Yarıda kesilirse oturum durur, sonraki açılışta yeniden denenir */
+export function cihaziBosalt(ileti = '') {
+  bosaltma ||= (async () => {
+    await yerel.bosalt();
+    for (const ad of Object.keys(localStorage)) if (ad.startsWith('dolfinproje_')) localStorage.removeItem(ad);
+    if (ileti) localStorage.setItem(ILETI, ileti);
+    location.replace(location.pathname);
+    await new Promise(() => {}); // sayfa yeniden açılana kadar
+  })();
+  return bosaltma;
 }
 export function acilisIletisi() {
   const ileti = localStorage.getItem(ILETI) || '';

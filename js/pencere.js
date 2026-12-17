@@ -70,7 +70,7 @@ export function projePenceresi(proje) {
 export function girisPenceresi() {
   const d = pencere(girisFormu({
     ileti: 'Bu cihazın oturumu kapanmış. Giriş yapınca bekleyen kayıtlar gönderilir.',
-    tamam: () => { d.close(); depo.esitle(); },
+    tamam: () => location.reload(), // giren başkası olabilir: ekran onun yetkisine göre açılsın
     vazgec: () => d.close()
   }));
 }
@@ -141,7 +141,7 @@ export function kisilerPenceresi() {
     try { ciz(await cagir(islem, alanlar)); return true; } catch (e) { hata.textContent = e.message; return false; } finally { kaydetBtn.disabled = false; }
   };
   const cikar = async (k) => {
-    if (confirm(`${k.a} (${k.e}) çıkarılsın mı? Artık giremez, cihazındaki kayıtlar ilk açılışta silinir. Yazdığı kararlar durur.`)) await iste('kisiSil', { eposta: k.e });
+    if (confirm(`${k.a} (${k.e}) çıkarılsın mı? Artık giremez. Cihazındaki kayıtlar, gönderilmemiş olanlarla birlikte ilk açılışta silinir; gönderdikleri durur.`)) await iste('kisiSil', { eposta: k.e });
   };
   const form = h('form', { class: 'kisi-form', onsubmit: async (e) => {
     e.preventDefault();
@@ -205,7 +205,9 @@ export function kapiPenceresi() {
 /** Yöneticinin bilmesi gereken sorun; yoksa null */
 export function kapiUyarisi(s) {
   const ac = { dugme: 'Kapı ayarları', tikla: kapiPenceresi };
-  if (s.kod === 'GITHUB') return yonetici() ? { yazi: s.mesaj, ...ac } : { yazi: 'Kayıtlar gönderilemiyor, yöneticiye haber verin. O zamana kadar bu cihazda bekler.' };
+  if (['GITHUB', 'IZIN', 'DRIVE'].includes(s.kod)) {
+    return yonetici() ? { yazi: s.mesaj, ...ac } : { yazi: `${s.kod === 'DRIVE' ? 'Fotoğraflar' : 'Kayıtlar'} gönderilemiyor, yöneticiye haber verin. O zamana kadar bu cihazda bekler.` };
+  }
   if (!yonetici()) return null;
   if (oturum.drive) return { yazi: oturum.drive, ...ac };
   const bitis = anahtarBitisi();
