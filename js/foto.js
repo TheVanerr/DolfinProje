@@ -3,7 +3,7 @@
 
 import { h, simge, tarihSaat, boyutYaz } from './arac.js';
 
-export const EN_BUYUK = 35 * 1024 * 1024;
+export const EN_BUYUK = 100 * 1024 * 1024;
 const KUCUK_KENAR = 640;
 const UZANTI = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/heic': 'heic', 'image/heif': 'heif', 'image/avif': 'avif', 'image/bmp': 'bmp', 'image/tiff': 'tif' };
 const TIP = { ...Object.fromEntries(Object.entries(UZANTI).map(([t, u]) => [u, t])), jpeg: 'image/jpeg', tiff: 'image/tiff' };
@@ -41,8 +41,8 @@ export async function kucukResim(dosya) {
   }
 }
 
-/** Tam ekran bakıcı. ac(foto, ...) orijinali indirir; inene kadar küçük resim görünür */
-export function bakiciKur(kok, { kucukAdres, orijinal, kapat, git, indir, sil, kapakYap }) {
+/** Tam ekran bakıcı: orijinali indirir, inene kadar küçük resim görünür */
+export function bakiciKur(kok, { kucukAdres, orijinal, kapat, git, indir, sil, kapakYap, yazabilir }) {
   let acik = null;
   let adres = null;
   const g = { o: 1, x: 0, y: 0 };
@@ -58,13 +58,14 @@ export function bakiciKur(kok, { kucukAdres, orijinal, kapat, git, indir, sil, k
   const ad = h('strong');
   const bilgi = h('span');
   const kapakBtn = h('button', { type: 'button', class: 'simge-btn', title: 'Proje kapağı yap', 'aria-label': 'Proje kapağı yap', onclick: () => kapakYap(acik.foto) }, simge('yildiz'));
+  const silBtn = h('button', { type: 'button', class: 'simge-btn', title: 'Sil', 'aria-label': 'Fotoğrafı sil', onclick: () => sil(acik.foto) }, simge('sil'));
   kok.append(
     h('div', { class: 'bakici-ust' },
       h('button', { type: 'button', class: 'simge-btn', title: 'Kapat (Esc)', 'aria-label': 'Kapat', onclick: () => kapat() }, simge('kapat')),
       h('div', { class: 'bakici-bilgi' }, ad, bilgi),
       kapakBtn,
       h('button', { type: 'button', class: 'simge-btn', title: 'Orijinali indir', 'aria-label': 'Orijinali indir', onclick: () => indir(acik.foto) }, simge('indir')),
-      h('button', { type: 'button', class: 'simge-btn', title: 'Sil', 'aria-label': 'Fotoğrafı sil', onclick: () => sil(acik.foto) }, simge('sil'))),
+      silBtn),
     sahne);
 
   const notYaz = (metin) => { not.textContent = metin || ''; not.hidden = !metin; };
@@ -158,6 +159,7 @@ export function bakiciKur(kok, { kucukAdres, orijinal, kapat, git, indir, sil, k
       ad.textContent = foto.ad || tarihSaat(foto.olusturma);
       bilgi.textContent = [tarihSaat(foto.olusturma), boyutYaz(foto.boyut), foto.en && `${foto.en} × ${foto.boy}`].filter(Boolean).join(' · ');
       kapakBtn.style.color = kapakMi ? 'var(--warn)' : '';
+      kapakBtn.hidden = silBtn.hidden = !yazabilir();
       if (ayni) return;
       temizle();
       sifirla();
@@ -165,7 +167,7 @@ export function bakiciKur(kok, { kucukAdres, orijinal, kapat, git, indir, sil, k
       notYaz('Orijinal açılıyor…');
       kucukAdres(foto).then((k) => { if (k && hala() && !adres) img.src = k; }).catch(() => {});
       try {
-        const veri = await orijinal(foto);
+        const veri = await orijinal(foto, (oran) => { if (hala()) notYaz(`Orijinal açılıyor… %${Math.round(oran * 100)}`); });
         if (!hala()) return;
         if (!veri) { notYaz('Orijinal, eklendiği cihazdan henüz gönderilmedi.'); return; }
         const yeni = URL.createObjectURL(new Blob([veri], { type: foto.tip }));

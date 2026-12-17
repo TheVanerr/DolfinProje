@@ -1,0 +1,215 @@
+/* Pencereler: proje bilgileri, hesap, kişiler, kapı ayarları */
+
+import { h, kisaGun, simge, tarihSaat } from './arac.js';
+import { alanYaz, simdi, yeniProje } from './cekirdek.js';
+import { bildir, cagir, cihaziBosalt, depo, guvenli, kapili, kisiAdi, oturum, oturumYaz, yazabilir, yonetici } from './baglam.js';
+import { girisFormu } from './giris.js';
+
+export function pencere(icerik) {
+  let yazildi = false;
+  const d = h('dialog', {
+    onclose: () => d.remove(),
+    onclick: (e) => { if (e.target === d && !yazildi) d.close(); },
+    oninput: () => { yazildi = true; }
+  }, icerik);
+  document.getElementById('pencereler').append(d);
+  d.showModal();
+  return d;
+}
+const dugme = (yazi, onclick, sinif = '') => h('button', { type: 'button', class: `btn ${sinif}`, onclick }, yazi);
+const hataSatiri = () => h('p', { class: 'hata-metni', role: 'alert' });
+
+/* ── Proje ── */
+
+export function projePenceresi(proje) {
+  const alan = (ad, etiket, ek) => h('label', { class: 'alan' }, h('span', {}, etiket),
+    h('input', { class: 'girdi', name: ad, value: (proje && proje[ad]) || '', required: true, maxLength: 80, autocomplete: 'off', ...ek }));
+  const hata = hataSatiri();
+  const bitti = h('input', { type: 'checkbox', checked: !!(proje && proje.bitti) });
+  let onay = '';
+  let d = null;
+  const kaydet = guvenli(async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const v = Object.fromEntries(['seriNo', 'firma', 'model'].map((a) => [a, String(f.get(a)).trim()]));
+    if (!v.seriNo || !v.firma || !v.model) { hata.textContent = 'Üç alanı da doldurun.'; return; }
+    const ayni = (await depo.projeler()).find((p) => p.seriNo === v.seriNo && (!proje || p.id !== proje.id));
+    if (ayni && onay !== v.seriNo) {
+      onay = v.seriNo;
+      hata.textContent = `Bu seri no zaten var: ${ayni.firma} ${ayni.model}. Yine de kaydetmek için bir daha basın.`;
+      return;
+    }
+    if (proje) await depo.projeDegistir(proje.id, (p) => alanYaz(p, { ...v, bitti: bitti.checked ? p.bitti || simdi() : null }));
+    else {
+      const yeni = yeniProje(v);
+      await depo.projeEkle(yeni);
+      location.hash = `#/p/${yeni.id}`;
+    }
+    d.close();
+  });
+  const sil = guvenli(async () => {
+    if (!confirm(`${proje.seriNo} ${proje.model} projesi, kararları ve fotoğraflarıyla silinsin mi?`)) return;
+    const isaretle = (silindi) => depo.projeDegistir(proje.id, (p) => alanYaz(p, { silindi }));
+    d.close();
+    location.hash = '#/';
+    await isaretle(true);
+    bildir('Proje silindi', { dugme: 'Geri al', tikla: guvenli(() => isaretle(false)), sure: 10000 });
+  });
+  d = pencere(h('form', { class: 'pencere', onsubmit: kaydet },
+    h('h2', {}, proje ? 'Proje bilgileri' : 'Yeni proje'),
+    alan('seriNo', 'Seri no', { autofocus: !proje }), alan('firma', 'Firma adı'), alan('model', 'Makine modeli'),
+    proje && h('label', { class: 'onay' }, bitti, 'Proje tamamlandı'), hata,
+    h('div', { class: 'pencere-alt' },
+      proje && dugme('Projeyi sil', sil, 'sade tehlike solda'),
+      dugme('Vazgeç', () => d.close()),
+      h('button', { class: 'btn ana' }, proje ? 'Kaydet' : 'Proje aç'))));
+}
+
+/* ── Hesap ── */
+
+export function girisPenceresi() {
+  const d = pencere(girisFormu({
+    ileti: 'Bu cihazın oturumu kapanmış. Giriş yapınca bekleyen kayıtlar gönderilir.',
+    tamam: () => { d.close(); depo.esitle(); },
+    vazgec: () => d.close()
+  }));
+}
+
+const YETKI = { okur: 'Yalnız görür', yazar: 'Yazar', yonetici: 'Yönetici' };
+
+export function hesapPenceresi() {
+  const s = depo.durum();
+  if (!kapili) {
+    const d = pencere(h('div', { class: 'pencere' }, h('h2', {}, 'Kayıtlar bu cihazda'),
+      h('p', {}, 'Ortak kayıt henüz kurulmadı: projeler ve fotoğraflar yalnız bu tarayıcıda duruyor. Kurulup giriş yapılınca hepsi kendiliğinden gönderilir.'),
+      h('div', { class: 'pencere-alt' }, dugme('Kapat', () => d.close()))));
+    return;
+  }
+  if (s.durum === 'giris') { girisPenceresi(); return; }
+  const cik = guvenli(async () => {
+    const uyari = s.bekleyen ? `${s.bekleyen} kayıt henüz gönderilmedi ve KAYBOLACAK. ` : '';
+    if (confirm(`${uyari}Çıkış yapılsın mı? Bu cihazdaki kopya silinir, gönderilmiş kayıtlar durur.`)) await cihaziBosalt();
+  });
+  const { ben } = oturum;
+  const d = pencere(h('div', { class: 'pencere' },
+    h('div', {}, h('h2', {}, ben.a), h('p', {}, `${ben.e} · ${YETKI[ben.y]}`)),
+    h('p', {}, s.son ? `Son eşitleme: ${tarihSaat(s.son)}.` : 'Henüz eşitlenmedi.', s.bekleyen ? ` Gönderilmeyi bekleyen: ${s.bekleyen}.` : ''),
+    s.mesaj && h('p', { class: 'hata-metni' }, s.mesaj),
+    yonetici() && h('div', { class: 'satir-dugme' },
+      dugme('Kişiler', () => { d.close(); kisilerPenceresi(); }),
+      dugme('Kapı ayarları', () => { d.close(); kapiPenceresi(); })),
+    h('div', { class: 'pencere-alt' },
+      dugme('Çıkış yap', cik, 'sade tehlike solda'),
+      dugme('Kapat', () => d.close()),
+      dugme('Şimdi eşitle', guvenli(async () => { d.close(); await depo.hatalariSifirla(); await depo.esitle(); }), 'ana'))));
+}
+
+/* ── Kişiler (yönetici) ── */
+
+export function kisilerPenceresi() {
+  const liste = h('div', { class: 'kisiler' }, h('p', {}, 'Kişiler alınıyor…'));
+  const hata = hataSatiri();
+  const ad = h('input', { class: 'girdi', required: true, maxLength: 60, autocomplete: 'off' });
+  const eposta = h('input', { class: 'girdi', type: 'email', required: true, autocomplete: 'off', placeholder: 'ad@gmail.com' });
+  const yetki = h('select', { class: 'girdi' }, Object.entries(YETKI).map(([v, y]) => h('option', { value: v }, y)));
+  const baslik = h('h3');
+  const kaydetBtn = h('button', { class: 'btn ana' });
+  yetki.value = 'yazar';
+
+  const doldur = (k) => {
+    ad.value = k ? k.a : '';
+    eposta.value = k ? k.e : '';
+    eposta.readOnly = !!k;
+    yetki.value = k ? k.y : 'yazar';
+    yetki.disabled = !!(k && k.sahip);
+    baslik.textContent = k ? 'Kişiyi düzenle' : 'Kişi ekle';
+    kaydetBtn.textContent = k ? 'Kaydet' : 'Ekle';
+    hata.textContent = '';
+    if (k) ad.focus();
+  };
+  const ciz = ({ kisiler }) => {
+    oturumYaz({ kisiler: kisiler.map(({ e, a, p }) => ({ e, a, p })) });
+    oturumYaz({ ben: { ...oturum.ben, a: kisiAdi(oturum.ben.e) } });
+    liste.replaceChildren(...kisiler.filter((k) => !k.p).map((k) => h('div', { class: 'kisi' },
+      h('div', {}, h('strong', {}, k.a), h('span', {}, `${k.e} · ${k.sahip ? 'Kapıyı kuran' : YETKI[k.y]}`)),
+      h('button', { type: 'button', class: 'simge-btn', title: 'Düzenle', 'aria-label': `Düzenle: ${k.a}`, onclick: () => doldur(k) }, simge('kalem')),
+      !k.sahip && h('button', { type: 'button', class: 'simge-btn', title: 'Çıkar', 'aria-label': `Çıkar: ${k.a}`, onclick: () => cikar(k) }, simge('sil')))));
+  };
+  const iste = async (islem, alanlar) => {
+    hata.textContent = '';
+    kaydetBtn.disabled = true;
+    try { ciz(await cagir(islem, alanlar)); return true; } catch (e) { hata.textContent = e.message; return false; } finally { kaydetBtn.disabled = false; }
+  };
+  const cikar = async (k) => {
+    if (confirm(`${k.a} (${k.e}) çıkarılsın mı? Artık giremez, cihazındaki kayıtlar ilk açılışta silinir. Yazdığı kararlar durur.`)) await iste('kisiSil', { eposta: k.e });
+  };
+  const form = h('form', { class: 'kisi-form', onsubmit: async (e) => {
+    e.preventDefault();
+    if (await iste('kisiYaz', { eposta: eposta.value, ad: ad.value, yetki: yetki.value })) doldur(null);
+  } }, baslik,
+  h('label', { class: 'alan' }, h('span', {}, 'Ad'), ad),
+  h('label', { class: 'alan' }, h('span', {}, 'Gmail adresi'), eposta),
+  h('label', { class: 'alan' }, h('span', {}, 'Yetki'), yetki),
+  hata, h('div', { class: 'pencere-alt' }, dugme('Kapat', () => d.close()), kaydetBtn));
+  doldur(null);
+  const d = pencere(h('div', { class: 'pencere' }, h('h2', {}, 'Kişiler'),
+    h('p', {}, 'Yalnız buradaki adresler girebilir. Eklediğiniz kişi uygulamayı açıp Gmail adresini yazar, gelen kodla girer.'), liste, form));
+  iste('kisiler');
+}
+
+/* ── Kapı ayarları (yönetici) ── */
+
+const KURULUM = 'https://github.com/TheVanerr/DolfinProje/blob/main/kapi/KURULUM.md#sorun-çıkarsa';
+export const anahtarBitisi = () => String(oturum.githubBitis || '').slice(0, 10);
+
+export function kapiPenceresi() {
+  const durumYazi = h('p', {}, 'Denetleniyor…');
+  const driveYazi = h('p', {});
+  const hata = hataSatiri();
+  const girdi = h('input', { class: 'girdi', type: 'password', autocomplete: 'off', placeholder: 'github_pat_…', 'aria-label': 'GitHub anahtarı' });
+  const kaydetBtn = h('button', { class: 'btn ana' }, 'Anahtarı kaydet');
+  const sayfa = 'https://github.com/settings/personal-access-tokens/new?name=DolfinProje&target_name=TheVanerr&expires_in=365&contents=write';
+  const gb = (bayt) => `${(Math.max(0, bayt) / 2 ** 30).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} GB`;
+  const ciz = (y) => {
+    oturumYaz({ githubBitis: y.githubBitis, drive: y.drive || '' });
+    const bitis = anahtarBitisi();
+    durumYazi.textContent = y.github ? `GitHub anahtarı kayıtlı${bitis ? `, ${kisaGun(bitis)} tarihine kadar geçerli` : ''}.` : 'GitHub anahtarı girilmedi: kayıtlar depoya gönderilemiyor.';
+    driveYazi.replaceChildren(...(y.drive ? [y.drive, ' ', h('a', { href: KURULUM, target: '_blank', rel: 'noopener' }, 'Kurulum notu')]
+      : [y.driveToplam ? `Google Drive: ${gb(y.driveToplam - y.driveDolu)} boş yer var (toplam ${gb(y.driveToplam)}).` : '']));
+    driveYazi.className = y.drive ? 'hata-metni' : '';
+  };
+  const yenile = async () => ciz(await cagir('kapiDurumu'));
+  const d = pencere(h('form', { class: 'pencere', onsubmit: async (e) => {
+    e.preventDefault();
+    kaydetBtn.disabled = true;
+    hata.textContent = '';
+    try {
+      await cagir('anahtarYaz', { anahtar: girdi.value.trim() });
+      girdi.value = '';
+      bildir('GitHub anahtarı kaydedildi');
+      await yenile();
+      depo.esitle();
+    } catch (x) { hata.textContent = x.message; } finally { kaydetBtn.disabled = false; }
+  } }, h('h2', {}, 'Kapı ayarları'), durumYazi, driveYazi,
+  h('p', {}, 'Yeni anahtar için:'),
+  h('ol', {},
+    h('li', {}, h('a', { href: sayfa, target: '_blank', rel: 'noopener' }, 'GitHub anahtar sayfasını açın'), ': ad, süre ve izin dolu gelir.'),
+    h('li', {}, h('code', {}, 'Repository access'), ': ', h('code', {}, 'Only select repositories'), ' → ', h('code', {}, 'DolfinProje-veri'), '.'),
+    h('li', {}, h('code', {}, 'Permissions'), ' altında ', h('code', {}, 'Contents: Read and write'), ' yazmalı. ', h('code', {}, 'Generate token'), ' ile bitirin.'),
+    h('li', {}, 'Çıkan anahtarı buraya yapıştırın. Yalnız kapıda saklanır, hiçbir cihaza inmez.')),
+  girdi, hata,
+  h('div', { class: 'pencere-alt' }, dugme('Kapat', () => d.close()), kaydetBtn)));
+  yenile().catch((e) => { durumYazi.textContent = e.message; });
+}
+
+/** Yöneticinin bilmesi gereken sorun; yoksa null */
+export function kapiUyarisi(s) {
+  const ac = { dugme: 'Kapı ayarları', tikla: kapiPenceresi };
+  if (s.kod === 'GITHUB') return yonetici() ? { yazi: s.mesaj, ...ac } : { yazi: 'Kayıtlar gönderilemiyor, yöneticiye haber verin. O zamana kadar bu cihazda bekler.' };
+  if (!yonetici()) return null;
+  if (oturum.drive) return { yazi: oturum.drive, ...ac };
+  const bitis = anahtarBitisi();
+  if (bitis && Date.parse(bitis) - Date.now() < 21 * 864e5) return { yazi: `GitHub anahtarının süresi ${kisaGun(bitis)} günü doluyor, yenileyin.`, ...ac };
+  return null;
+}
+export const yeniProjeDugmesi = () => yazabilir() && dugme([simge('arti'), 'Yeni proje'], () => projePenceresi(), 'ana');

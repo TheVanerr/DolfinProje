@@ -1,8 +1,8 @@
 /* Bu cihazdaki depo (IndexedDB). Testlerde aynı arayüzün bellekteki hâli kullanılır.
-   projeler    { id, proje, kirli, taban }              kirli: depoya gönderilecek, taban: depoda bilinen dosya kimliği
-   dosyalar    { yol, veri: ArrayBuffer }               fotoğrafın değiştirilmemiş baytları
-   dosyaBilgi  { yol, tip, boyut, sha, bekliyor, yuklendi, hata, zaman }
-   durum       { ad, deger }                            son görülen commit ve dosya ağacı */
+   projeler    { id, proje, kirli, taban }           kirli: depoya gönderilecek, taban: depoda bilinen dosya kimliği
+   dosyalar    { yol, veri: ArrayBuffer }            fotoğrafın değiştirilmemiş baytları
+   dosyaBilgi  { yol, boyut, bekliyor, hata, zaman } bekliyor: henüz gönderilmedi
+   durum       { ad, deger }                         bas: son görülen commit */
 
 const TABLOLAR = { projeler: 'id', dosyalar: 'yol', dosyaBilgi: 'yol', durum: 'ad' };
 
@@ -40,7 +40,7 @@ export function tarayiciYerel(ad) {
     return new Promise((tamam, olmadi) => {
       const islem = db.transaction(tablo, kip);
       let sonuc;
-      is(islem.objectStore(tablo), (v) => { sonuc = v; }, islem);
+      is(islem.objectStore(tablo), (v) => { sonuc = v; });
       islem.oncomplete = () => tamam(sonuc);
       islem.onerror = () => olmadi(islem.error);
       islem.onabort = () => olmadi(islem.error);
@@ -63,6 +63,8 @@ export function tarayiciYerel(ad) {
         if (yeni) s.put(yeni);
         ver(yeni);
       };
-    })
+    }),
+    /** Çıkışta: bu cihazdaki bütün kayıtlar silinir (yalnız tarayıcıda) */
+    async bosalt() { for (const tablo of Object.keys(TABLOLAR)) await calistir(tablo, 'readwrite', (s) => { s.clear(); }); }
   };
 }

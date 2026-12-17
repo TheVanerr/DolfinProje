@@ -1,42 +1,46 @@
-/* Veritabanı: her kayıt önce bu cihaza yazılır, sonra gizli Git deposuna gönderilir.
-   Yazılar (proje.json) ve küçük resimler bir commit'te önce gider; orijinal fotoğraflar arkadan,
-   böylece büyük fotoğraf yüklenirken kararlar beklemez.
-   Orijinal fotoğraf başka cihaza yalnız açılınca iner. */
+/* Veritabanı: her kayıt önce bu cihaza yazılır, sonra kapıya gider.
+   Yazılar ve küçük resimler önce gönderilir; orijinal fotoğraflar arkadan, parça parça. Fotoğraf giderken yazılan
+   karar iki parçanın arasında gider. Orijinal fotoğraf başka cihaza yalnız açılınca iner. */
 
-import { birlestir, metindenOku, metneCevir, projeYolu } from './cekirdek.js';
-import { gitKimligi } from './github.js';
+import { alanYaz, birlestir, metneCevir, saatAyarla } from './cekirdek.js';
+import { base64, baytlar, gitKimligi, ozet } from './kapi.js';
 
-const DENEME = 6;
-const PARALEL = 6;
-const COMMIT_DOSYA = 5;
-const COMMIT_BAYT = 25e6;
+const TOPLU = 10; // bir istekte giden proje ve küçük resim sayısı
+const PROJE_INDIR = 40;
+const KUCUK_INDIR = 24;
+const PARCA = 4 * 1024 * 1024; // 256 KB'nin katı olmalı (Drive kuralı)
 const SAKLANAN_BAYT = 500e6;
 const YENIDEN_MS = 60000;
+const ISTEK_MS = 90000;
+const PARCA_MS = 240000;
+const TANIT_MS = 6 * 3600e3;
 
-export function depoKur({ yerel, uzak = null, kilit = (fn) => fn(), gecikmeMs = 1200, saklanan = SAKLANAN_BAYT }) {
-  const durum = { durum: uzak ? 'bosta' : 'yerel', mesaj: '', yetki: false, bekleyen: 0, son: null };
+const orijinalYolu = (pid, foto) => `projeler/${pid}/fotograflar/${foto.id}.${foto.uzanti}`;
+const kucukYolu = (pid, foto) => `projeler/${pid}/kucuk/${foto.id}.jpg`;
+const gecici = (mesaj) => Object.assign(new Error(mesaj), { kod: 'GECICI' });
+
+/** cagir: kapıya istek (yoksa kayıtlar yalnız bu cihazda kalır) · tanit: kapının kişi ve yetki bilgisi gelince çağrılır */
+export function depoKur({
+  yerel, cagir = null, girisVar = () => true, yazabilir = () => true, tanit = () => {},
+  kilit = (fn) => fn(), gecikmeMs = 1200, saklanan = SAKLANAN_BAYT, parca = PARCA
+}) {
+  const durum = { durum: cagir ? 'bosta' : 'yerel', kod: '', mesaj: '', bekleyen: 0, son: null };
   const durumDinleyen = new Set();
   const veriDinleyen = new Set();
-  const inenler = new Map();
   let zamanlayici = null;
   let suren = null;
   let yeniden = false;
+  let acil = false; // kullanıcı yazdı: büyük fotoğrafın bitmesini beklemesin
+  let sonTanitim = 0;
 
   function bildir(yama) {
     Object.assign(durum, yama);
     for (const fn of durumDinleyen) fn({ ...durum });
   }
-  const veriBildir = (idler) => { for (const fn of veriDinleyen) fn(idler); };
-
-  const bekleyenDosyalar = async () => (await yerel.hepsi('dosyaBilgi')).filter((b) => b.bekliyor && !b.hata);
-  async function bekleyenSay() {
-    const proje = (await yerel.hepsi('projeler')).filter((k) => k.kirli).length;
-    const foto = (await bekleyenDosyalar()).filter((b) => b.yol.includes('/fotograflar/')).length;
-    bildir({ bekleyen: proje + foto });
-  }
+  const veriBildir = (idler) => { if (idler.length) for (const fn of veriDinleyen) fn(idler); };
 
   function planla(ms = gecikmeMs) {
-    if (!uzak) return;
+    if (!cagir) return;
     clearTimeout(zamanlayici);
     zamanlayici = setTimeout(() => esitle(), ms);
     zamanlayici.unref?.();
@@ -44,14 +48,19 @@ export function depoKur({ yerel, uzak = null, kilit = (fn) => fn(), gecikmeMs = 
 
   /* ── Yazma ── */
 
-  async function projeEkle(proje) {
-    await yerel.yaz('projeler', { id: proje.id, proje, kirli: true, taban: null });
-    veriBildir([proje.id]);
+  async function yazildi(id) {
+    acil = true;
+    veriBildir([id]);
     await bekleyenSay();
     planla();
   }
 
-  /** fn projeyi yerinde değiştirir */
+  async function projeEkle(proje) {
+    await yerel.yaz('projeler', { id: proje.id, proje, kirli: true, taban: null });
+    await yazildi(proje.id);
+  }
+
+  /** fn projeyi yerinde değiştirir; alanlar alanYaz ile yazılmalıdır */
   async function projeDegistir(id, fn) {
     const kayit = await yerel.degistir('projeler', id, (k) => {
       if (!k) return null;
@@ -59,57 +68,160 @@ export function depoKur({ yerel, uzak = null, kilit = (fn) => fn(), gecikmeMs = 
       return { ...k, kirli: true };
     });
     if (!kayit) throw new Error('Proje bulunamadı');
-    veriBildir([id]);
-    await bekleyenSay();
-    planla();
-    return kayit.proje;
+    await yazildi(id);
   }
 
-  /** Baytlar olduğu gibi saklanır, hiçbir işlemden geçmez */
-  async function dosyaEkle(yol, veri, tip) {
+  const dosyaYaz = async (yol, veri, bekliyor) => {
     await yerel.yaz('dosyalar', { yol, veri });
-    await yerel.yaz('dosyaBilgi', {
-      yol, tip, boyut: veri.byteLength, sha: await gitKimligi(new Uint8Array(veri)), bekliyor: true, yuklendi: false, zaman: Date.now()
+    await yerel.yaz('dosyaBilgi', { yol, boyut: veri.byteLength, bekliyor, zaman: Date.now() });
+  };
+
+  /** Baytlar olduğu gibi saklanır, hiçbir işlemden geçmez. Önce dosya, sonra kayıt: kayıt hep dosyasıyla gelir */
+  async function fotoEkle(pid, foto, veri, kucuk) {
+    await dosyaYaz(orijinalYolu(pid, foto), veri, true);
+    if (kucuk) await dosyaYaz(kucukYolu(pid, foto), kucuk, true);
+    await projeDegistir(pid, (p) => p.fotograflar.push(foto));
+  }
+
+  /* ── Bekleyenler ── */
+
+  const bekleyenDosyalar = async (klasor) => (await yerel.hepsi('dosyaBilgi'))
+    .filter((b) => b.bekliyor && !b.hata && b.yol.split('/')[2] === klasor).sort((a, b) => a.zaman - b.zaman);
+
+  /** Silinen fotoğraf gönderilmez; geri alınırsa sıraya döner */
+  async function bekleyenOrijinaller() {
+    const bilgiler = await bekleyenDosyalar('fotograflar');
+    if (!bilgiler.length) return [];
+    const projeler = new Map((await yerel.hepsi('projeler')).map((k) => [k.id, k.proje]));
+    return bilgiler.map((b) => {
+      const [, pid, , dosya] = b.yol.split('/');
+      const proje = projeler.get(pid);
+      return { yol: b.yol, proje, foto: proje && !proje.silindi && proje.fotograflar.find((f) => !f.silindi && `${f.id}.${f.uzanti}` === dosya) };
+    }).filter((b) => b.foto);
+  }
+
+  async function bekleyenSay() {
+    const proje = (await yerel.hepsi('projeler')).filter((k) => k.kirli).length;
+    bildir({ bekleyen: proje + (await bekleyenOrijinaller()).length });
+  }
+
+  /* ── Eşitleme: yazılar ve küçük resimler ── */
+
+  const durumOku = async (ad) => ((await yerel.oku('durum', ad)) || {}).deger || null;
+
+  /** Yerel kayıt hiç ezilmez, birleştirilir; gönderirken yeniden değiştiyse kirli kalır, sonraki turda gider */
+  async function gelenYaz(gelen, taban) {
+    const p = { ...gelen, kararlar: gelen.kararlar || [], fotograflar: gelen.fotograflar || [] };
+    const metin = metneCevir(p);
+    const sha = taban || (await gitKimligi(metin));
+    await yerel.degistir('projeler', p.id, (k) => {
+      const proje = k ? birlestir(k.proje, p) : p;
+      return { id: p.id, proje, taban: sha, kirli: metneCevir(proje) !== metin };
     });
   }
 
-  /* ── Okuma ── */
-
-  async function projeler() {
-    return (await yerel.hepsi('projeler')).map((k) => k.proje).filter((p) => !p.silindi);
-  }
-  async function proje(id) {
-    const k = await yerel.oku('projeler', id);
-    return k && !k.proje.silindi ? k.proje : null;
-  }
-
-  async function dosyaIndir(yol, tip, boyut) {
-    const agac = ((await yerel.oku('durum', 'agac')) || {}).deger || {};
-    const sha = agac[yol];
-    if (!uzak || !sha) return null;
-    const bayt = await uzak.indir(sha, boyut);
-    if ((await gitKimligi(bayt)) !== sha) throw new Error('Fotoğraf eksik indi, yeniden deneyin.');
-    const veri = bayt.buffer;
-    try {
-      await yerel.yaz('dosyalar', { yol, veri });
-      await yerel.yaz('dosyaBilgi', { yol, tip, boyut: veri.byteLength, sha, bekliyor: false, yuklendi: true, zaman: Date.now() });
-    } catch { /* cihazda yer yok: fotoğraf yine gösterilir, saklanmaz */ }
-    return veri;
+  /** liste: depodaki projeler (kimlik → dosya kimliği); bu cihazdakinden farklı olanlar indirilir */
+  async function listeAl(liste) {
+    const bizdeki = new Map((await yerel.hepsi('projeler')).map((k) => [k.id, k]));
+    const eksik = Object.entries(liste).filter(([id, sha]) => (bizdeki.get(id) || {}).taban !== sha);
+    const isci = async () => {
+      while (eksik.length) {
+        const grup = eksik.splice(0, PROJE_INDIR);
+        const { projeler } = await cagir('projeler', { shalar: grup.map(([, sha]) => sha) }, ISTEK_MS);
+        const gelenler = projeler.map((p, i) => [p, grup[i][1]]).filter(([p], i) => p && p.id === grup[i][0]);
+        for (const [p, sha] of gelenler) await gelenYaz(p, sha);
+        veriBildir(gelenler.map(([p]) => p.id));
+      }
+    };
+    await Promise.all([isci(), isci(), isci()]);
+    // Depoda dosyası olmayan proje (ör. elle silinmiş): bu cihazdaki kopya yeniden gönderilir
+    if (yazabilir()) for (const k of bizdeki.values()) if (!k.kirli && !(k.id in liste)) await yerel.degistir('projeler', k.id, (s) => ({ ...s, kirli: true, taban: null }));
   }
 
-  /** @returns ArrayBuffer; dosya henüz depoya ulaşmadıysa null */
-  async function dosya(yol, tip, boyut) {
+  async function yazilar() {
+    for (let tur = 0; tur < 50; tur += 1) {
+      acil = false;
+      const kirli = yazabilir() ? (await yerel.hepsi('projeler')).filter((k) => k.kirli).slice(0, TOPLU) : [];
+      const kucuk = yazabilir() ? (await bekleyenDosyalar('kucuk')).slice(0, TOPLU) : [];
+      if (tur && !kirli.length && !kucuk.length) return;
+      const kucukler = [];
+      for (const b of kucuk) {
+        const k = await yerel.oku('dosyalar', b.yol);
+        const [, p, , dosya] = b.yol.split('/');
+        if (k) kucukler.push({ p, f: dosya.replace(/\.jpg$/, ''), v: base64(new Uint8Array(k.veri)) });
+      }
+      const ilk = Date.now() - sonTanitim > TANIT_MS;
+      const y = await cagir('esitle', { bas: await durumOku('bas'), ilk, degisen: kirli.map((k) => k.proje), kucukler }, ISTEK_MS);
+      saatAyarla(y.saat);
+      if (ilk) { sonTanitim = Date.now(); tanit(y); }
+      for (const p of y.projeler || []) await gelenYaz(p);
+      for (const b of kucuk) await yerel.degistir('dosyaBilgi', b.yol, (k) => ({ ...k, bekliyor: false }));
+      if (y.liste) await listeAl(y.liste);
+      await yerel.yaz('durum', { ad: 'bas', deger: y.bas }); // en son: yarıda kesilirse liste yeniden istenir
+      veriBildir((y.projeler || []).map((p) => p.id));
+      await bekleyenSay();
+    }
+    throw gecici('Kayıtların bir kısmı gönderildi, devamı birazdan.');
+  }
+
+  /* ── Eşitleme: orijinal fotoğraflar ── */
+
+  /** @returns { drive, sha256 }; dosyanın kendi sorunuysa işaretlenir ve null döner, ötekiler beklemez */
+  async function yukle({ yol, proje, foto }) {
+    const ayir = async (hata) => { await yerel.degistir('dosyaBilgi', yol, (k) => ({ ...k, hata })); return null; };
     const k = await yerel.oku('dosyalar', yol);
-    if (k) return k.veri;
-    if (!inenler.has(yol)) inenler.set(yol, dosyaIndir(yol, tip, boyut).finally(() => inenler.delete(yol)));
-    return inenler.get(yol);
+    if (!k) return ayir('Dosya bu cihazda bulunamadı');
+    const bayt = new Uint8Array(k.veri);
+    const sha256 = await ozet(bayt);
+    const basla = () => cagir('dosyaBasla', {
+      id: foto.id, proje: proje.id, klasor: `${proje.seriNo} ${proje.firma} ${proje.model}`,
+      ad: foto.ad, tip: foto.tip, boyut: bayt.length, sha256, olusturma: foto.olusturma
+    }, ISTEK_MS);
+    try {
+      let y = await basla();
+      let yerinde = 0;
+      while (!y.bitti) {
+        if (acil) await yazilar();
+        const bas = y.alinan;
+        try {
+          y = await cagir('dosyaParca', { id: foto.id, bas, veri: base64(bayt.subarray(bas, bas + parca)) }, PARCA_MS);
+        } catch (e) {
+          if (e.kod !== 'YENIDEN') throw e;
+          y = await basla();
+        }
+        if (!y.bitti && y.alinan <= bas && (yerinde += 1) >= 3) throw gecici('Fotoğraf gönderilemedi, yeniden denenecek.');
+      }
+      return { drive: y.drive, sha256 };
+    } catch (e) {
+      if (e.kod === 'GECERSIZ') return ayir(e.message);
+      throw e;
+    }
   }
 
-  /** Depoda duran orijinaller cihazda sınırsız birikmez; gönderilmeyi bekleyen asla silinmez */
+  async function orijinaller() {
+    if (!yazabilir()) return;
+    let yeni = 0;
+    for (;;) {
+      const [b] = await bekleyenOrijinaller();
+      if (!b) break;
+      const sonuc = await yukle(b);
+      if (!sonuc) continue;
+      await yerel.degistir('projeler', b.proje.id, (k) => {
+        alanYaz(k.proje.fotograflar.find((f) => f.id === b.foto.id), sonuc);
+        return { ...k, kirli: true };
+      });
+      await yerel.degistir('dosyaBilgi', b.yol, (k) => ({ ...k, bekliyor: false }));
+      await bekleyenSay();
+      if ((yeni += 1) % 5 === 0) await yazilar(); // her fotoğraf ayrı commit olmasın
+    }
+    if (yeni % 5) await yazilar();
+  }
+
+  /** Drive'da duran orijinaller cihazda sınırsız birikmez; gönderilmeyi bekleyen asla silinmez */
   async function yerAc() {
-    const orijinal = (await yerel.hepsi('dosyaBilgi')).filter((b) => !b.bekliyor && b.yol.includes('/fotograflar/')).sort((a, b) => a.zaman - b.zaman);
-    let toplam = orijinal.reduce((t, b) => t + b.boyut, 0);
-    for (const b of orijinal) {
+    const eski = (await yerel.hepsi('dosyaBilgi')).filter((b) => !b.bekliyor && b.yol.split('/')[2] === 'fotograflar').sort((a, b) => a.zaman - b.zaman);
+    let toplam = eski.reduce((t, b) => t + b.boyut, 0);
+    for (const b of eski) {
       if (toplam <= saklanan) break;
       await yerel.sil('dosyalar', b.yol);
       await yerel.sil('dosyaBilgi', b.yol);
@@ -117,169 +229,129 @@ export function depoKur({ yerel, uzak = null, kilit = (fn) => fn(), gecikmeMs = 
     }
   }
 
-  /* ── Eşitleme ── */
-
-  /** Depodaki değişiklikler. Yerel kayıt hiç ezilmez, birleştirilir: GitHub kısa süre eski hâli verse de kayıp olmaz */
-  async function al(bas) {
-    const bilinen = ((await yerel.oku('durum', 'bas')) || {}).deger;
-    if (bilinen && bilinen.commit === bas.commit) return;
-    const agac = await uzak.agac(bas.agac);
-    const taban = new Map((await yerel.hepsi('projeler')).map((k) => [k.id, k.taban]));
-    const sira = Object.entries(agac)
-      .map(([yol, sha]) => ({ sha, id: (yol.match(/^projeler\/([^/]+)\/proje\.json$/) || [])[1] }))
-      .filter((s) => s.id && taban.get(s.id) !== s.sha);
-    const degisen = [];
-    const isci = async () => {
-      for (let s = sira.shift(); s; s = sira.shift()) {
-        const { id, sha } = s;
-        let gelen;
-        try {
-          gelen = metindenOku(new TextDecoder().decode(await uzak.indir(sha)), id);
-        } catch (e) {
-          if (e.gecici || e.yetki || e.durum) throw e;
-          console.error(e);
-          continue;
-        }
-        const gelenMetin = metneCevir(gelen);
-        await yerel.degistir('projeler', id, (k) => {
-          const sonuc = k ? birlestir(k.proje, gelen) : gelen;
-          return { id, proje: sonuc, taban: sha, kirli: metneCevir(sonuc) !== gelenMetin };
-        });
-        degisen.push(id);
-      }
-    };
-    await Promise.all(Array.from({ length: PARALEL }, isci));
-    await yerel.yaz('durum', { ad: 'agac', deger: agac });
-    await yerel.yaz('durum', { ad: 'bas', deger: bas });
-    if (degisen.length) veriBildir(degisen);
-  }
-
-  async function basKaydet(bas, eklenen) {
-    await yerel.degistir('durum', 'agac', (k) => ({ ad: 'agac', deger: { ...((k || {}).deger || {}), ...eklenen } }));
-    await yerel.yaz('durum', { ad: 'bas', deger: bas });
-  }
-
-  /** Bir dosyanın kendi hatası (ör. GitHub çok büyük buldu) ötekileri durdurmaz */
-  async function yukle(bilgi) {
-    if (bilgi.yuklendi) return true;
-    const k = await yerel.oku('dosyalar', bilgi.yol);
-    if (!k) {
-      await yerel.yaz('dosyaBilgi', { ...bilgi, hata: 'Dosya bu cihazda bulunamadı' });
-      return false;
-    }
-    try {
-      const sha = await uzak.dosyaYukle(new Uint8Array(k.veri));
-      if (sha !== bilgi.sha) throw Object.assign(new Error('Fotoğraf eksik gitti, yeniden denenecek.'), { gecici: true });
-    } catch (e) {
-      if (e.gecici || e.yetki) throw e;
-      await yerel.yaz('dosyaBilgi', { ...bilgi, hata: e.message });
-      return false;
-    }
-    await yerel.yaz('dosyaBilgi', { ...bilgi, yuklendi: true });
-    return true;
-  }
-
-  /** Bir commit gönderir. @returns yeni baş; gönderilecek bir şey kalmadıysa null; arada başka cihaz yazdıysa 'cakisma' */
-  async function gonder(bas) {
-    const projeler = (await yerel.hepsi('projeler')).filter((k) => k.kirli);
-    const bekleyen = await bekleyenDosyalar();
-    const kucuk = bekleyen.filter((b) => b.yol.includes('/kucuk/'));
-    let secilen = kucuk.slice(0, 40);
-    if (!projeler.length && !secilen.length) {
-      let toplam = 0;
-      for (const b of bekleyen) {
-        if (secilen.length && (secilen.length >= COMMIT_DOSYA || toplam + b.boyut > COMMIT_BAYT)) break;
-        secilen.push(b);
-        toplam += b.boyut;
-      }
-    }
-    if (!projeler.length && !secilen.length) return null;
-
-    const giden = [];
-    for (const b of secilen) if (await yukle(b)) giden.push(b);
-    const metinler = projeler.map((k) => ({ id: k.id, yol: projeYolu(k.id), metin: metneCevir(k.proje) }));
-    if (!metinler.length && !giden.length) return bas;
-
-    const ad = projeler.length ? `${projeler[0].proje.seriNo} ${projeler[0].proje.model}`.trim() : giden[0].yol.split('/')[1];
-    const mesaj = projeler.length ? `Kayıt: ${ad}${projeler.length > 1 ? ` ve ${projeler.length - 1} proje` : ''}` : `Fotoğraf: ${ad} (${giden.length})`;
-    let yeni;
-    try {
-      yeni = await uzak.commit(bas, [...metinler, ...giden.map((b) => ({ yol: b.yol, sha: b.sha }))], mesaj);
-    } catch (e) {
-      // Yüklenip commit'e girmeden uzun süre bekleyen dosyayı GitHub silmiş olabilir: yeniden yüklensin
-      if (e.durum === 422) for (const b of giden) await yerel.yaz('dosyaBilgi', { ...b, yuklendi: false });
-      throw e;
-    }
-    if (!yeni) return 'cakisma';
-
-    const eklenen = Object.fromEntries(giden.map((b) => [b.yol, b.sha]));
-    for (const m of metinler) {
-      const sha = await gitKimligi(new TextEncoder().encode(m.metin));
-      eklenen[m.yol] = sha;
-      // Gönderirken yeniden değiştiyse kirli kalır, sonraki turda gider
-      await yerel.degistir('projeler', m.id, (k) => ({ ...k, taban: sha, kirli: metneCevir(k.proje) !== m.metin }));
-    }
-    for (const b of giden) await yerel.degistir('dosyaBilgi', b.yol, (k) => ({ ...k, bekliyor: false, yuklendi: true }));
-    await basKaydet(yeni, eklenen);
-    await bekleyenSay();
-    return yeni;
-  }
-
-  async function tur() {
-    let cakisma = 0;
-    for (;;) {
-      let bas = await uzak.bas();
-      await al(bas);
-      for (;;) {
-        const sonuc = await gonder(bas);
-        if (sonuc === null) return;
-        if (sonuc === 'cakisma') break;
-        bas = sonuc;
-      }
-      cakisma += 1;
-      if (cakisma >= DENEME) throw Object.assign(new Error('Depo o sırada değişiyordu, yeniden denenecek.'), { gecici: true });
-      await new Promise((r) => setTimeout(r, 300 * cakisma * Math.random()));
-    }
-  }
-
   function esitle() {
-    if (!uzak) return Promise.resolve({ ...durum });
+    if (!cagir) return Promise.resolve({ ...durum });
     if (suren) {
       yeniden = true; // süren tur bu değişikliği görmemiş olabilir
       return suren;
     }
     clearTimeout(zamanlayici);
+    if (!girisVar()) {
+      bildir({ durum: 'giris' });
+      return Promise.resolve({ ...durum });
+    }
     suren = (async () => {
-      bildir({ durum: 'esitleniyor', mesaj: '', yetki: false });
+      bildir({ durum: 'esitleniyor', kod: '', mesaj: '' });
       try {
         do {
           yeniden = false;
-          await kilit(tur);
+          await kilit(async () => { await yazilar(); await orijinaller(); });
         } while (yeniden);
         await yerAc();
         await bekleyenSay();
-        const bozuk = (await yerel.hepsi('dosyaBilgi')).filter((b) => b.hata);
-        bildir(bozuk.length
-          ? { durum: 'hata', mesaj: `${bozuk.length} fotoğraf gönderilemedi: ${bozuk[0].hata}`, son: Date.now() }
+        const ayrilan = (await yerel.hepsi('dosyaBilgi')).filter((b) => b.hata);
+        bildir(ayrilan.length
+          ? { durum: 'hata', kod: 'DOSYA', mesaj: `${ayrilan.length} fotoğraf gönderilemedi: ${ayrilan[0].hata}`, son: Date.now() }
           : { durum: 'tamam', son: Date.now() });
       } catch (e) {
         await bekleyenSay();
-        bildir({ durum: e.cevrimdisi ? 'cevrimdisi' : 'hata', mesaj: e.message || 'Eşitleme hatası', yetki: !!e.yetki });
-        if (!e.yetki) planla(Math.max(YENIDEN_MS, e.bekleMs || 0));
+        const giris = e.kod === 'OTURUM' || e.kod === 'KALDIRILDI';
+        bildir({ durum: giris ? 'giris' : e.cevrimdisi ? 'cevrimdisi' : 'hata', kod: e.kod || 'HATA', mesaj: e.message || 'Eşitleme hatası' });
+        if (!giris) planla(YENIDEN_MS);
       }
       return { ...durum };
     })().finally(() => { suren = null; });
     return suren;
   }
 
-  /** "Yeniden dene": kendi hatası yüzünden ayrılan fotoğraflar da sıraya döner */
+  /** "Şimdi eşitle": kendi sorunu yüzünden ayrılan fotoğraflar da sıraya döner */
   async function hatalariSifirla() {
     for (const b of await yerel.hepsi('dosyaBilgi')) if (b.hata) await yerel.yaz('dosyaBilgi', { ...b, hata: undefined });
   }
 
+  /* ── Okuma ── */
+
+  const projeler = async () => (await yerel.hepsi('projeler')).map((k) => k.proje).filter((p) => !p.silindi);
+  async function proje(id) {
+    const k = await yerel.oku('projeler', id);
+    return k && !k.proje.silindi ? k.proje : null;
+  }
+
+  const suruyor = new Map();
+  /** Aynı dosya aynı anda iki kez istenmez */
+  function tekIs(yol, fn) {
+    if (!suruyor.has(yol)) suruyor.set(yol, fn().finally(() => suruyor.delete(yol)));
+    return suruyor.get(yol);
+  }
+  async function sakla(yol, veri) {
+    try { await dosyaYaz(yol, veri, false); } catch { /* cihazda yer yok: fotoğraf yine gösterilir, saklanmaz */ }
+    return veri;
+  }
+
+  /* Küçük resim istekleri kısa süre toplanır, kapıya birlikte gider */
+  const kucukSira = new Map();
+  let kucukSaat = null;
+  async function kucukGetir() {
+    kucukSaat = null;
+    while (kucukSira.size) {
+      const grup = [...kucukSira].slice(0, KUCUK_INDIR);
+      for (const [anahtar] of grup) kucukSira.delete(anahtar);
+      try {
+        const { veriler } = await cagir('kucukler', { liste: grup.map(([anahtar]) => anahtar) }, ISTEK_MS);
+        grup.forEach(([, soz], i) => soz.tamam(veriler[i]));
+      } catch (e) {
+        for (const [, soz] of grup) soz.olmadi(e);
+      }
+    }
+  }
+
+  /** @returns ArrayBuffer; depoya henüz ulaşmadıysa null */
+  async function kucuk(pid, foto) {
+    const yol = kucukYolu(pid, foto);
+    const k = await yerel.oku('dosyalar', yol);
+    if (k) return k.veri;
+    if (!cagir || !girisVar()) return null;
+    return tekIs(yol, async () => {
+      const metin = await new Promise((tamam, olmadi) => {
+        kucukSira.set(`${pid}/${foto.id}`, { tamam, olmadi });
+        kucukSaat ||= setTimeout(kucukGetir, 30);
+      });
+      return metin ? sakla(yol, baytlar(metin).buffer) : null;
+    });
+  }
+
+  async function indir(yol, foto, ilerleme) {
+    const bayt = new Uint8Array(foto.boyut);
+    let sirada = 0;
+    let inen = 0;
+    const isci = async () => {
+      while (sirada < bayt.length) {
+        const bas = sirada;
+        sirada += parca;
+        const gelen = baytlar((await cagir('dosyaOku', { drive: foto.drive, bas, boy: parca }, PARCA_MS)).veri);
+        bayt.set(gelen.subarray(0, bayt.length - bas), bas);
+        inen += gelen.length;
+        ilerleme(inen / bayt.length);
+      }
+    };
+    await Promise.all([isci(), isci(), isci()]);
+    if ((await ozet(bayt)) !== foto.sha256) throw new Error('Fotoğraf eksik indi, yeniden deneyin.');
+    return sakla(yol, bayt.buffer);
+  }
+
+  /** Orijinalin baytları. @returns ArrayBuffer; eklendiği cihazdan henüz gönderilmediyse null */
+  async function orijinal(pid, foto, ilerleme = () => {}) {
+    const yol = orijinalYolu(pid, foto);
+    const k = await yerel.oku('dosyalar', yol);
+    if (k) return k.veri;
+    const p = await proje(pid); // ekrandaki kayıt eski olabilir: Drive kimliği sonradan gelir
+    const son = p && p.fotograflar.find((f) => f.id === foto.id);
+    if (!cagir || !son || !son.drive) return null;
+    return tekIs(yol, () => indir(yol, son, ilerleme));
+  }
+
   return {
-    projeler, proje, projeEkle, projeDegistir, dosyaEkle, dosya, esitle, hatalariSifirla, bekleyenSay,
-    dosyaBekliyor: async (yol) => !!((await yerel.oku('dosyaBilgi', yol)) || {}).bekliyor,
+    projeler, proje, projeEkle, projeDegistir, fotoEkle, kucuk, orijinal, esitle, hatalariSifirla, bekleyenSay,
     durum: () => ({ ...durum }),
     durumDinle: (fn) => durumDinleyen.add(fn),
     veriDinle: (fn) => veriDinleyen.add(fn)

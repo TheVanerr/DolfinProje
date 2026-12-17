@@ -1,11 +1,12 @@
 /* Program dosyaları cihazda saklanır, bağlantı yokken de açılır. Önce ağ: internet varken hep yeni sürüm gelir.
-   Veri (api.github.com) buradan geçmez. Aynı adreste başka Dolfin uygulamaları da var: yalnız kendi önbelleği silinir. */
+   Veri (script.google.com) buradan geçmez. Aynı adreste başka Dolfin uygulamaları da var: yalnız kendi önbelleği silinir. */
 const ON_EK = 'dolfinproje-';
-const ONBELLEK = `${ON_EK}v1`;
+const ONBELLEK = `${ON_EK}v2`;
 const AG_BEKLEME = 4000;
 const DOSYALAR = [
   './', 'manifest.webmanifest', 'css/stil.css',
-  'js/app.js', 'js/arac.js', 'js/cekirdek.js', 'js/depo.js', 'js/foto.js', 'js/github.js', 'js/yerel.js',
+  'js/app.js', 'js/arac.js', 'js/ayar.js', 'js/baglam.js', 'js/cekirdek.js', 'js/depo.js', 'js/foto.js', 'js/fotolar.js', 'js/giris.js',
+  'js/kapi.js', 'js/karar.js', 'js/liste.js', 'js/pencere.js', 'js/proje.js', 'js/yerel.js',
   'assets/dolfin.png', 'assets/simge.svg', 'assets/simge-180.png', 'assets/simge-192.png', 'assets/simge-512.png', 'assets/simge-maskeli-512.png'
 ];
 

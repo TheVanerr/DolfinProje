@@ -1,80 +1,100 @@
 /* Proje verisinin kuralları: kimlik, birleştirme, arama. Tarayıcıya bağlı değildir, testler aynı kodu çalıştırır.
 
-   Proje = { id, seriNo, firma, model, kapak, olusturma, guncelleme, silindi, kararlar: [], fotograflar: [] }
-   Karar = { id, tarih (toplantı günü, yyyy-aa-gg), metin, olusturma, guncelleme, silindi }
-   Foto  = { id, ad, uzanti, tip, boyut, en, boy, kararId, olusturma, guncelleme, silindi }
+   Proje = { id, seriNo, firma, model, kapak, bitti (tamamlandığı an), olusturma, silindi, kararlar: [], fotograflar: [] }
+   Karar = { id, tarih (toplantı günü, yyyy-aa-gg), metin, sorumlu, termin, yapildi (an), yapan, olusturma, silindi }
+   Foto  = { id, ad, uzanti, tip, boyut, en, boy, kucuk, kararId, olusturma, silindi, drive, sha256 (Drive'a ulaşınca) }
 
-   Silme bir işarettir (silindi: true): kayıt dosyada kalır, başka cihazın eski kopyası onu geri getiremez. */
+   Oluşturulduktan sonra alanlar yalnız alanYaz ile değişir: kayit.an = { alan: değiştiği an } birleştirmenin ölçüsüdür.
+   yazan ve degistiren alanlarını kapı işler. Silme bir işarettir (silindi: true): kayıt dosyada kalır, başka cihazın
+   eski kopyası onu geri getiremez. */
 
-export const simdi = () => new Date().toISOString();
+let saatFarki = 0;
+/** Cihazın saati yanlışsa damgalar sunucunun saatine göre yazılır, yoksa hep o cihaz kazanır ya da kaybeder */
+export function saatAyarla(sunucu) {
+  const fark = sunucu - Date.now();
+  saatFarki = Math.abs(fark) > 30000 ? fark : 0;
+}
+export const simdi = () => new Date(Date.now() + saatFarki).toISOString();
 
-export function kisaKimlik(uzunluk = 6) {
+function kisaKimlik(uzunluk) {
   const harfler = 'abcdefghijkmnpqrstuvwxyz23456789';
   return [...crypto.getRandomValues(new Uint8Array(uzunluk))].map((b) => harfler[b % harfler.length]).join('');
 }
+export const kayitKimligi = (an) => `${an.slice(0, 19).replace(/\D/g, '')}-${kisaKimlik(6)}`;
 
 const HARF = { ı: 'i', ğ: 'g', ü: 'u', ş: 's', ö: 'o', ç: 'c', â: 'a', î: 'i', û: 'u' };
 
 /** Arama ve dosya adı için: küçük harf, Türkçe harfler sade */
 export function sade(metin) {
-  return String(metin || '').toLocaleLowerCase('tr').replace(/[ığüşöçâîû]/g, (h) => HARF[h]).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return String(metin || '').toLocaleLowerCase('tr').replace(/[ığüşöçâîû]/g, (h) => HARF[h]).normalize('NFD').replace(/[̀-ͯ]/g, '');
 }
 
-const dosyaAdi = (metin) => sade(metin).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
-
-/** Depoda klasör adı da budur: okunur olsun diye seri, firma, model; proje sonradan değişse de aynı kalır */
+/** Depoda dosya adı da budur: okunur olsun diye seri, firma, model; proje sonradan değişse de aynı kalır */
 export function projeKimligi(seriNo, firma, model) {
-  return [dosyaAdi(`${seriNo} ${firma} ${model}`), kisaKimlik(4)].filter(Boolean).join('-');
+  const ad = sade(`${seriNo} ${firma} ${model}`).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+  return [ad, kisaKimlik(4)].filter(Boolean).join('-');
 }
-
-export const projeYolu = (id) => `projeler/${id}/proje.json`;
-export const fotoYolu = (id, foto) => `projeler/${id}/fotograflar/${foto.id}.${foto.uzanti}`;
-export const kucukYolu = (id, foto) => `projeler/${id}/kucuk/${foto.id}.jpg`;
 
 export function yeniProje({ seriNo, firma, model }) {
-  const an = simdi();
-  return {
-    id: projeKimligi(seriNo, firma, model), seriNo, firma, model,
-    kapak: null, olusturma: an, guncelleme: an, kararlar: [], fotograflar: []
-  };
+  return { id: projeKimligi(seriNo, firma, model), seriNo, firma, model, olusturma: simdi(), kararlar: [], fotograflar: [] };
 }
 
-/** Depoya yazılan metin. Aynı içerik her cihazda aynı metni vermeli: anahtarlar ve kayıtlar sıralanır */
-export function metneCevir(proje) {
-  const sirali = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));
-  const liste = (l) => [...(l || [])].sort((a, b) => (a.id < b.id ? -1 : 1)).map(sirali);
-  const { kararlar, fotograflar, ...ust } = proje;
-  return `${JSON.stringify({ ...sirali(ust), kararlar: liste(kararlar), fotograflar: liste(fotograflar) }, null, 2)}\n`;
+/** Değişen alanları yazar ve damgalar; aynı kalan alan damgalanmaz */
+export function alanYaz(kayit, alanlar) {
+  for (const [ad, deger] of Object.entries(alanlar)) {
+    if ((kayit[ad] ?? null) === (deger ?? null)) continue;
+    const onceki = (kayit.an && kayit.an[ad]) || '';
+    let an = simdi();
+    if (an <= onceki) an = new Date(Date.parse(onceki) + 1).toISOString(); // saat geri kaysa da son yazılan kalır
+    kayit[ad] = deger ?? null;
+    kayit.an = { ...kayit.an, [ad]: an };
+  }
+  return kayit;
 }
 
-/** Son değiştirilen kazanır; aynı ansa metni büyük olan (iki cihaz da aynı sonucu bulur) */
-function yenisi(a, b) {
-  const ga = a.guncelleme || '';
-  const gb = b.guncelleme || '';
-  if (ga !== gb) return ga > gb ? a : b;
-  const sirala = (o) => JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]]));
-  return sirala(a) >= sirala(b) ? a : b;
+/* ── Birleştirme: kapi/Kod.gs ile aynı kural (test/kapi.test.js ikisini karşılaştırır) ── */
+
+const kayitListesi = (v) => Array.isArray(v) && v.every((k) => k && typeof k === 'object' && typeof k.id === 'string');
+
+function listeBirlestir(bizdeki, depodaki) {
+  const b = new Map(bizdeki.map((k) => [k.id, k]));
+  const d = new Map(depodaki.map((k) => [k.id, k]));
+  return [...new Set([...d.keys(), ...b.keys()])].map((id) => birlestir(b.get(id) || {}, d.get(id) || {}));
 }
 
-function listeBirlestir(a = [], b = []) {
-  const sonuc = new Map(a.map((k) => [k.id, k]));
-  for (const k of b) sonuc.set(k.id, sonuc.has(k.id) ? yenisi(sonuc.get(k.id), k) : k);
-  return [...sonuc.values()];
+/** Alan alan yeni olan kalır, eşitlikte depodaki kalır; hiçbir karar ya da fotoğraf düşmez */
+export function birlestir(bizdeki, depodaki) {
+  const b = { __proto__: null, ...bizdeki.an };
+  const d = { __proto__: null, ...depodaki.an };
+  const sonuc = {};
+  const an = {};
+  for (const k of new Set([...Object.keys(bizdeki), ...Object.keys(depodaki)])) {
+    if (k === 'an' || !/^[A-Za-z][A-Za-z0-9]{0,30}$/.test(k)) continue;
+    const bv = Object.hasOwn(bizdeki, k);
+    const dv = Object.hasOwn(depodaki, k);
+    const yeni = !dv || (bv && (b[k] || '') > (d[k] || ''));
+    const z = yeni ? b[k] : d[k];
+    if (z) an[k] = z;
+    if ((!bv || kayitListesi(bizdeki[k])) && (!dv || kayitListesi(depodaki[k]))) sonuc[k] = listeBirlestir(bv ? bizdeki[k] : [], dv ? depodaki[k] : []);
+    else sonuc[k] = yeni ? bizdeki[k] : depodaki[k];
+  }
+  if (Object.keys(an).length) sonuc.an = an;
+  return sonuc;
 }
 
-/** İki cihazın aynı projesi: hiçbir karar ya da fotoğraf düşmez, her kaydın yeni hâli kalır */
-export function birlestir(a, b) {
-  const { kararlar: ka, fotograflar: fa, ...ua } = a;
-  const { kararlar: kb, fotograflar: fb, ...ub } = b;
-  return { ...yenisi(ua, ub), kararlar: listeBirlestir(ka, kb), fotograflar: listeBirlestir(fa, fb) };
+function sirala(v) {
+  if (Array.isArray(v)) {
+    const l = v.map(sirala);
+    return kayitListesi(v) ? l.sort((a, b) => (a.id < b.id ? -1 : 1)) : l;
+  }
+  if (!v || typeof v !== 'object') return v;
+  const anahtarlar = Object.keys(v).sort((a, b) => Array.isArray(v[a]) - Array.isArray(v[b]) || (a < b ? -1 : 1));
+  return Object.fromEntries(anahtarlar.map((k) => [k, sirala(v[k])]));
 }
+/** Depodaki dosyanın metni: aynı içerik hep aynı metni verir */
+export const metneCevir = (proje) => `${JSON.stringify(sirala(proje), null, 2)}\n`;
 
-/** Depodan gelen dosya; okunamayan dosya programı durdurmaz */
-export function metindenOku(metin, id) {
-  const p = JSON.parse(metin);
-  if (!p || typeof p !== 'object' || p.id !== id) throw new Error(`Proje dosyası okunamadı: ${id}`);
-  return { ...p, kararlar: Array.isArray(p.kararlar) ? p.kararlar : [], fotograflar: Array.isArray(p.fotograflar) ? p.fotograflar : [] };
-}
+/* ── Okuma ── */
 
 /** Yeni toplantı üstte; aynı toplantıda yazılış sırası */
 export const kararlar = (proje) => proje.kararlar.filter((k) => !k.silindi)
@@ -89,18 +109,32 @@ export function kapakFotosu(proje) {
 }
 
 export const sonHareket = (proje) => [proje, ...proje.kararlar, ...proje.fotograflar]
-  .reduce((son, k) => ((k.guncelleme || '') > son ? k.guncelleme : son), '');
+  .flatMap((k) => [k.olusturma, ...Object.values(k.an || {})])
+  .reduce((son, an) => (an > son ? an : son), '');
 
-/** Aramadaki her kelime proje bilgisinde ya da kararlarda geçmeli.
+/** "Ali, Veli" → iki kişi */
+export const sorumlular = (karar) => String(karar.sorumlu || '').split(',').map((s) => s.trim()).filter(Boolean);
+
+export const gecikti = (karar, bugun) => !!karar.termin && !karar.yapildi && karar.termin < bugun;
+
+/** Süren projelerin yapılmamış kararları, proje proje; termini en yakın olan üstte, terminsizler sonda */
+export function acikKararlar(projeler, sorumlu = '') {
+  const aranan = sade(sorumlu);
+  const sira = (a, b) => (a.termin || '9').localeCompare(b.termin || '9') || a.tarih.localeCompare(b.tarih) || a.olusturma.localeCompare(b.olusturma);
+  return projeler.filter((p) => !p.bitti)
+    .map((proje) => ({ proje, kararlar: kararlar(proje).filter((k) => !k.yapildi && (!aranan || sorumlular(k).some((s) => sade(s) === aranan))).sort(sira) }))
+    .filter((g) => g.kararlar.length)
+    .sort((a, b) => sira(a.kararlar[0], b.kararlar[0]));
+}
+
+/** Aramadaki her kelime proje bilgisinde ya da kararda (sorumlusu dahil) geçmeli.
     @returns null (uymuyor) ya da { karar } (kelime yalnız kararda bulunduysa o karar) */
 export function ara(proje, sorgu) {
-  const kelimeler = sade(sorgu).split(/\s+/).filter(Boolean);
-  if (!kelimeler.length) return { karar: null };
   const baslik = sade(`${proje.seriNo} ${proje.firma} ${proje.model}`);
-  const kalan = kelimeler.filter((k) => !baslik.includes(k));
+  const kalan = sade(sorgu).split(/\s+/).filter((k) => !baslik.includes(k));
   if (!kalan.length) return { karar: null };
   const karar = kararlar(proje).find((k) => {
-    const metin = sade(k.metin);
+    const metin = sade(`${k.metin} ${k.sorumlu || ''}`);
     return kalan.every((kelime) => metin.includes(kelime));
   });
   return karar ? { karar } : null;

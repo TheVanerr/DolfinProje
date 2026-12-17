@@ -1,47 +1,84 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ara, birlestir, kararlar, kapakFotosu, metneCevir, projeKimligi, sade, yeniProje } from '../js/cekirdek.js';
+import { acikKararlar, alanYaz, ara, birlestir, gecikti, kapakFotosu, kararlar, metneCevir, projeKimligi, sade, sonHareket, sorumlular, yeniProje } from '../js/cekirdek.js';
 
-const karar = (id, metin, guncelleme, ek) => ({ id, tarih: '2026-01-01', metin, olusturma: guncelleme, guncelleme, ...ek });
+const karar = (id, metin, ek) => ({ id, tarih: '2026-01-01', metin, olusturma: '2026-01-01T10:00:00.000Z', ...ek });
+const proje = (ek) => ({ ...yeniProje({ seriNo: '1234567', firma: 'Örnek A', model: 'KBN 1B' }), ...ek });
 
-test('Türkçe harfler aramada ve klasör adında sadeleşir', () => {
+test('Türkçe harfler aramada ve dosya adında sadeleşir', () => {
   assert.equal(sade('IĞDIR Şişe ÇÖZÜM İ'), 'igdir sise cozum i');
   assert.match(projeKimligi('1234567', 'Örnek A.Ş.', 'KBN 1B'), /^1234567-ornek-a-s-kbn-1b-[a-z0-9]{4}$/);
   assert.match(projeKimligi('/', '..', '\\'), /^[a-z0-9]{4}$/);
 });
 
-test('birleştirme sıradan bağımsız, karar düşmez, yeni hâl kazanır', () => {
-  const p = { ...yeniProje({ seriNo: '1', firma: 'ornek-a', model: 'm' }), guncelleme: '2026-01-01' };
-  const a = { ...p, kararlar: [karar('x', 'eski', '1'), karar('a', 'A', '1')] };
-  const b = { ...p, firma: 'ornek-b', guncelleme: '2026-01-02', kararlar: [karar('x', 'yeni', '2'), karar('b', 'B', '1')] };
-  assert.equal(metneCevir(birlestir(a, b)), metneCevir(birlestir(b, a)));
+test('yalnız değişen alan damgalanır, damga hep ileri gider', () => {
+  const k = karar('x', 'eski', { termin: null });
+  alanYaz(k, { metin: 'eski', termin: undefined, sorumlu: null });
+  assert.equal(k.an, undefined);
+  alanYaz(k, { metin: 'yeni', termin: '2026-02-01' });
+  assert.deepEqual(Object.keys(k.an), ['metin', 'termin']);
+  k.an.metin = '2099-01-01T00:00:00.000Z'; // saati ileri bir cihaz yazmış
+  alanYaz(k, { metin: 'sonraki' });
+  assert.equal(k.an.metin, '2099-01-01T00:00:00.001Z');
+});
+
+test('birleştirme: kayıt düşmez, her alanın yenisi kalır, iki yönde aynı sonuç', () => {
+  const p = proje({ kararlar: [karar('x', 'ilk')] });
+  const a = structuredClone(p);
+  const b = structuredClone(p);
+  alanYaz(a, { firma: 'ornek-b' });
+  alanYaz(a.kararlar[0], { metin: 'düzeltildi' });
+  a.kararlar.push(karar('a', 'A'));
+  alanYaz(b.kararlar[0], { yapildi: '2026-01-05' });
+  b.kararlar.push(karar('b', 'B'));
   const s = birlestir(a, b);
+  assert.equal(metneCevir(s), metneCevir(birlestir(b, a)));
   assert.equal(s.firma, 'ornek-b');
-  assert.deepEqual(s.kararlar.map((k) => k.metin).sort(), ['A', 'B', 'yeni']);
-  // Aynı ana düşen iki değişiklik: iki cihaz da aynı sonucu bulmalı
-  const c = { ...p, kararlar: [karar('x', 'bir', '1')] };
-  const d = { ...p, kararlar: [karar('x', 'iki', '1')] };
-  assert.equal(metneCevir(birlestir(c, d)), metneCevir(birlestir(d, c)));
+  assert.deepEqual(kararlar(s).map((k) => [k.metin, k.yapildi]), [['düzeltildi', '2026-01-05'], ['B', undefined], ['A', undefined]]);
 });
 
-test('silinen karar eski kopyadan geri gelmez', () => {
-  const p = yeniProje({ seriNo: '1', firma: 'f', model: 'm' });
-  const eski = { ...p, kararlar: [karar('x', 'm', '1')] };
-  const silinmis = { ...p, kararlar: [karar('x', 'm', '2', { silindi: true })] };
-  assert.equal(kararlar(birlestir(eski, silinmis)).length, 0);
+test('silinen karar eski kopyadan geri gelmez, geri alınırsa gelir', () => {
+  const p = proje({ kararlar: [karar('x', 'm')] });
+  const silinmis = structuredClone(p);
+  alanYaz(silinmis.kararlar[0], { silindi: true });
+  for (const s of [birlestir(p, silinmis), birlestir(silinmis, p)]) assert.equal(kararlar(s).length, 0);
+  const geri = structuredClone(silinmis);
+  alanYaz(geri.kararlar[0], { silindi: false });
+  assert.equal(kararlar(birlestir(silinmis, geri)).length, 1);
 });
 
-test('arama: proje bilgisi ve karar metni birlikte', () => {
-  const p = { ...yeniProje({ seriNo: '1234567', firma: 'Örnek A', model: 'KBN 1B' }), kararlar: [karar('x', 'Kapı sensörü değişecek', '1')] };
+test('arama: proje bilgisi, karar metni ve sorumlu birlikte', () => {
+  const p = proje({ kararlar: [karar('x', 'Kapı sensörü değişecek', { sorumlu: 'Ayşe' })] });
   assert.deepEqual(ara(p, 'ornek kbn'), { karar: null });
   assert.equal(ara(p, '1234567 sensoru').karar.id, 'x');
+  assert.equal(ara(p, 'ayse kapi').karar.id, 'x');
   assert.equal(ara(p, 'pompa'), null);
 });
 
+test('açık kararlar: yapılan, silinen ve tamamlanan proje çıkar; termini yakın olan üstte', () => {
+  const a = proje({ id: 'a', kararlar: [karar('1', 'terminsiz', { sorumlu: 'Ali, Veli' }), karar('2', 'geç', { termin: '2026-03-01', sorumlu: 'Veli' }), karar('3', 'yapıldı', { yapildi: 'x' }), karar('4', 'silindi', { silindi: true })] });
+  const b = proje({ id: 'b', kararlar: [karar('5', 'yakın', { termin: '2026-02-01', sorumlu: 'ayşe' })] });
+  const c = proje({ id: 'c', bitti: 'x', kararlar: [karar('6', 'bitmiş projede')] });
+  const ozet = (l) => l.map((g) => [g.proje.id, g.kararlar.map((k) => k.metin)]);
+  assert.deepEqual(ozet(acikKararlar([a, b, c])), [['b', ['yakın']], ['a', ['geç', 'terminsiz']]]);
+  assert.deepEqual(ozet(acikKararlar([a, b, c], 'veli')), [['a', ['geç', 'terminsiz']]]);
+  assert.deepEqual(ozet(acikKararlar([a, b, c], 'Ali')), [['a', ['terminsiz']]]);
+  assert.deepEqual(sorumlular({ sorumlu: ' Ali ,, Veli ' }), ['Ali', 'Veli']);
+  assert.deepEqual([gecikti(a.kararlar[1], '2026-03-01'), gecikti(a.kararlar[1], '2026-03-02'), gecikti({ termin: '2026-01-01', yapildi: 'x' }, '2026-03-02'), gecikti({}, '2026-03-02')], [false, true, false, false]);
+});
+
 test('kapak: seçilen, yoksa ilk fotoğraf; silinen kapak olmaz', () => {
-  const f = (id, olusturma, ek) => ({ id, olusturma, guncelleme: olusturma, ...ek });
-  const p = { ...yeniProje({ seriNo: '1', firma: 'f', model: 'm' }), fotograflar: [f('a', '1'), f('b', '2')] };
+  const f = (id, olusturma, ek) => ({ id, olusturma, ...ek });
+  const p = proje({ fotograflar: [f('a', '1'), f('b', '2')] });
   assert.equal(kapakFotosu(p).id, 'a');
   assert.equal(kapakFotosu({ ...p, kapak: 'b' }).id, 'b');
   assert.equal(kapakFotosu({ ...p, kapak: 'b', fotograflar: [f('a', '1'), f('b', '2', { silindi: true })] }).id, 'a');
+  assert.equal(kapakFotosu(proje()), null);
+});
+
+test('son hareket: en yeni damga ya da kayıt; ilk sürümün kayıtları da okunur', () => {
+  const p = { id: 'eski', olusturma: '2026-01-01', guncelleme: '2026-01-02', kararlar: [{ id: 'x', tarih: '2026-01-01', metin: 'm', olusturma: '2026-01-03', guncelleme: '2026-01-03' }], fotograflar: [] };
+  assert.equal(sonHareket(p), '2026-01-03');
+  alanYaz(p.kararlar[0], { metin: 'n' });
+  assert.equal(sonHareket(p), p.kararlar[0].an.metin);
 });

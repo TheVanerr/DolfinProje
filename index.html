@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
   <title>Dolfin Proje</title>
@@ -19,6 +19,7 @@
   <header class="ust">
     <a class="ust-logo" href="#/" aria-label="Projeler"><img src="assets/dolfin.png" alt="Dolfin" width="112" height="40"></a>
     <div class="ust-baslik"><strong>Proje</strong><span>Toplantı kararları ve fotoğraflar</span></div>
+    <nav class="nav" id="nav" aria-label="Sayfalar"><a href="#/">Projeler</a><a href="#/acik">Açık kararlar <span id="acik-sayi"></span></a></nav>
     <button type="button" class="durum" id="durum"></button>
   </header>
   <div id="serit" class="serit" hidden></div>

@@ -1,0 +1,127 @@
+/* Fotoğrafların ekranlardaki işleri: küçük resim, ekleme, tam ekran bakıcı */
+
+import { boyutYaz, h, simge } from './arac.js';
+import { alanYaz, fotograflar, kayitKimligi, simdi } from './cekirdek.js';
+import { bakiciKur, EN_BUYUK, fotoTuru, kucukResim } from './foto.js';
+import { bildir, depo, guvenli, yazabilir } from './baglam.js';
+
+/* ── Küçük resimler: yalnız ekrana yaklaşan istenir ── */
+
+const adresler = new Map();
+function kucukAdres(pid, foto) {
+  const anahtar = `${pid}/${foto.id}`;
+  if (!foto.kucuk) return Promise.resolve(null);
+  if (!adresler.has(anahtar)) {
+    adresler.set(anahtar, depo.kucuk(pid, foto)
+      .then((v) => { if (!v) adresler.delete(anahtar); return v ? URL.createObjectURL(new Blob([v], { type: 'image/jpeg' })) : null; })
+      .catch((e) => { adresler.delete(anahtar); throw e; }));
+  }
+  return adresler.get(anahtar);
+}
+
+const isler = new WeakMap();
+const goz = new IntersectionObserver((girisler) => {
+  for (const g of girisler) if (g.isIntersecting) { goz.unobserve(g.target); isler.get(g.target)(); }
+}, { rootMargin: '400px' });
+
+const alinamayan = new Map();
+/** Alınamayan küçük resimler her eşitlemenin sonunda yeniden istenir */
+export function resimleriTamamla() {
+  for (const [kutu, koy] of [...alinamayan]) {
+    alinamayan.delete(kutu);
+    if (kutu.isConnected) koy();
+  }
+}
+
+export function resimKoy(kutu, pid, foto) {
+  if (!foto.kucuk) return kutu;
+  const koy = () => kucukAdres(pid, foto).catch(() => null).then((a) => {
+    if (a) kutu.replaceChildren(h('img', { src: a, alt: '' }));
+    else alinamayan.set(kutu, koy);
+  });
+  if (adresler.has(`${pid}/${foto.id}`)) koy();
+  else { isler.set(kutu, koy); goz.observe(kutu); }
+  return kutu;
+}
+export const fotoKutusu = (pid, f) => resimKoy(h('a', { class: 'foto', href: `#/p/${pid}/f/${f.id}`, 'aria-label': `Fotoğrafı aç: ${f.ad}` }, h('span', {}, f.kucuk ? '' : f.ad)), pid, f);
+
+/* ── Ekleme ── */
+
+export async function fotoEkle(pid, dosyalar, kararId = null) {
+  const alinmayan = [];
+  let eklenen = 0;
+  for (const [i, d] of dosyalar.entries()) {
+    const tur = fotoTuru(d);
+    if (!tur) { alinmayan.push(`${d.name}: fotoğraf değil`); continue; }
+    if (d.size > EN_BUYUK) { alinmayan.push(`${d.name}: ${boyutYaz(d.size)}, en çok ${boyutYaz(EN_BUYUK)}`); continue; }
+    bildir(`Fotoğraf kaydediliyor… ${i + 1}/${dosyalar.length}`, { sure: 0 });
+    const veri = await d.arrayBuffer();
+    const kucuk = await kucukResim(d);
+    const an = simdi();
+    await depo.fotoEkle(pid, {
+      id: kayitKimligi(an), ad: d.name, uzanti: tur.uzanti, tip: tur.tip, boyut: d.size,
+      en: kucuk ? kucuk.en : null, boy: kucuk ? kucuk.boy : null, kucuk: !!kucuk, kararId, olusturma: an
+    }, veri, kucuk && kucuk.veri);
+    eklenen += 1;
+  }
+  if (alinmayan.length) bildir(`Eklenmedi: ${alinmayan.join('; ')}`, { hata: true });
+  else if (eklenen) bildir(eklenen === 1 ? 'Fotoğraf kaydedildi' : `${eklenen} fotoğraf kaydedildi`);
+}
+
+/** Telefonda kamera ayrı düğmedir: galeri seçicisi kamerayı göstermeyebilir */
+export function fotoDugmeleri(alinca, yazi) {
+  const secici = (ek) => {
+    const g = h('input', { type: 'file', accept: 'image/*,.heic,.heif', hidden: true, ...ek });
+    g.addEventListener('change', () => { const f = [...g.files]; g.value = ''; if (f.length) alinca(f); });
+    return g;
+  };
+  const galeri = secici({ multiple: true });
+  const kamera = secici({ capture: 'environment' });
+  return [galeri, kamera,
+    h('button', { type: 'button', class: 'btn dokunmatik', title: 'Fotoğraf çek', 'aria-label': 'Fotoğraf çek', onclick: () => kamera.click() }, simge('kamera')),
+    h('button', { type: 'button', class: 'btn', title: 'Fotoğraf seç', 'aria-label': 'Fotoğraf seç', onclick: () => galeri.click() }, simge('resim'), yazi)];
+}
+
+/* ── Bakıcı ── */
+
+let bakilan = null; // proje kimliği
+let geriVar = false;
+const fotoYaz = (pid, id, alanlar) => depo.projeDegistir(pid, (p) => alanYaz(p.fotograflar.find((f) => f.id === id), alanlar));
+
+const bakici = bakiciKur(document.getElementById('bakici'), {
+  yazabilir,
+  kucukAdres: (f) => kucukAdres(bakilan, f),
+  orijinal: (f, ilerleme) => depo.orijinal(bakilan, f, ilerleme),
+  // Uygulama içinden açıldıysa geri: telefonda geri tuşu fotoğrafa yeniden dönmesin
+  kapat: () => (geriVar ? history.back() : location.replace(`#/p/${bakilan}`)),
+  git: (f) => location.replace(`#/p/${bakilan}/f/${f.id}`),
+  sil: guvenli(async (f) => {
+    const pid = bakilan;
+    bakici.kapat();
+    await fotoYaz(pid, f.id, { silindi: true });
+    bildir('Fotoğraf silindi', { dugme: 'Geri al', tikla: guvenli(() => fotoYaz(pid, f.id, { silindi: false })), sure: 8000 });
+  }),
+  kapakYap: guvenli(async (f) => {
+    await depo.projeDegistir(bakilan, (p) => alanYaz(p, { kapak: f.id }));
+    bildir('Proje kapağı yapıldı');
+  }),
+  indir: guvenli(async (f) => {
+    const veri = await depo.orijinal(bakilan, f);
+    if (!veri) throw new Error('Orijinal, eklendiği cihazdan henüz gönderilmedi.');
+    const a = h('a', { href: URL.createObjectURL(new Blob([veri], { type: f.tip })), download: f.ad || `${f.id}.${f.uzanti}` });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  })
+});
+
+export const bakiciKapat = () => bakici.gizle();
+/** @param projeden proje sayfasından gelindi: kapatınca geri gidilir. @returns fotoğraf bulunduysa true */
+export function bakiciAc(proje, fid, projeden) {
+  const liste = fotograflar(proje);
+  const foto = liste.find((f) => f.id === fid);
+  if (!foto) return false;
+  bakilan = proje.id;
+  geriVar = projeden;
+  bakici.goster(foto, liste, proje.kapak === fid);
+  return true;
+}
