@@ -58,6 +58,9 @@ async function gez(ad, { once = '', ...boyut }) {
     await t.olana("document.querySelectorAll('.kart').length >= 4 && document.querySelector('.kart img')", 'projeler');
     await bak('projeler');
     await ac('#/acik', "document.querySelectorAll('.karar').length", 'yapilacaklar');
+    // Geri sayım: terminli her açık işte var, süre dolunca kendiliğinden kırmızıya döner
+    const sayac = await t.js("const l = [...document.querySelectorAll('.sayac')]; const e = l.find((x) => !x.classList.contains('gecti')); const once = e.textContent; e.dataset.termin = '2026-01-01'; (await import('./js/karar.js')).sayaclariTazele(); const sonuc = [l.every((x) => /^(\\d+ gün \\d+ saat |\\d+ saat )?\\d+ dakika (kaldı|gecikti)$/.test(x.textContent)), l.length === document.querySelectorAll('[title=Termin]').length, once.endsWith('kaldı') && e.matches('.gecti') && e.textContent.endsWith('gecikti')]; return sonuc.join()");
+    if (sayac !== 'true,true,true') sorunlar.push(`${ad} › geri sayım: ${sayac}`);
     await ac('#/p/ornek-otomotiv', "document.querySelector('.yaz') && document.querySelector('.foto img')", 'proje');
     await t.tikla('.yuzler .yuz[aria-label="Murat Demir"]');
     await t.olana("document.querySelector('.yuzler .yuz[aria-label=\"Murat Demir\"]').getAttribute('aria-pressed') === 'true' && document.querySelector('.katilan-ozet').textContent === '3 kişi'", 'katılan seçilmedi');

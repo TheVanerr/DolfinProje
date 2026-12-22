@@ -209,6 +209,18 @@ export function aySayfasi(ay) {
 export const acikMi = (kayit) => turu(kayit) === 'is' && !kayit.yapildi;
 export const gecikti = (karar, bugun) => !!karar.termin && acikMi(karar) && karar.termin < bugun;
 
+/** Termine kalan ya da termini geçen süre. İşin süresi termin gününün sonunda dolar (gecikti ile aynı an).
+    @returns { gecti, yakin (iki günden az kaldı), yazi: "6 gün 11 saat 4 dakika kaldı" }; termin gün değilse null */
+export function kalanSure(termin, an = Date.now()) {
+  if (!/^\d{4}-\d\d-\d\d$/.test(termin) || Number.isNaN(Date.parse(termin))) return null;
+  const fark = new Date(`${gunEkle(termin, 1)}T00:00`).getTime() - an;
+  const dk = Math.max(1, Math.ceil(Math.abs(fark) / 60000));
+  const gun = Math.floor(dk / 1440);
+  const saat = Math.floor((dk % 1440) / 60);
+  const gecti = fark <= 0;
+  return { gecti, yakin: !gecti && gun < 2, yazi: `${gun ? `${gun} gün ` : ''}${gun || saat ? `${saat} saat ` : ''}${dk % 60} dakika ${gecti ? 'gecikti' : 'kaldı'}` };
+}
+
 /** Süren projelerin yapılmamış işleri, proje proje; termini en yakın olan üstte, terminsizler sonda */
 export function acikIsler(projeler, sorumlu = '') {
   const aranan = sade(sorumlu);

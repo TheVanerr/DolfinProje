@@ -313,7 +313,9 @@ a.karar-metin:hover { text-decoration: underline; text-underline-offset: 3px; te
 .karar-bilgi .avatar { width: 20px; height: 20px; font-size: 8.5px; background: #6b7280; }
 .karar-bilgi .etiket { color: var(--dolfin-deep); font-weight: 700; }
 .karar-bilgi .sorumlu { color: var(--text); font-weight: 700; }
-.karar-bilgi .gec { padding: 1px 9px; border-radius: 8px; background: #ffe3e3; color: var(--err); font-weight: 700; }
+.karar-bilgi .sayac { padding: 1px 9px 1px 7px; border-radius: 8px; background: var(--panel-4); color: var(--text-2); font-weight: 600; font-variant-numeric: tabular-nums; }
+.karar-bilgi .sayac.yakin { background: #ffedc7; color: #704700; }
+.karar-bilgi .sayac.gecti { background: #ffe3e3; color: var(--err); }
 .karar-bilgi .yapildi { color: var(--ok); font-weight: 600; }
 .karar-foto { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 11px; }
 .karar-foto .foto-kutu { width: 118px; }

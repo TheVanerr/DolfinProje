@@ -1,7 +1,7 @@
 /* Toplantıda yazılan kaydın (not, karar, iş) bütün ekranlarda ortak parçaları: kaydetme, tür, yapıldı işareti, bilgi satırı, paylaşma */
 
-import { avatar, bugun, gunYaz, h, kisaGun, simge } from './arac.js';
-import { alanYaz, gecikti, kararlar, katilanlar, simdi, toplantiSaati, turu } from './cekirdek.js';
+import { avatar, gunYaz, h, kisaGun, simge } from './arac.js';
+import { alanYaz, kalanSure, kararlar, katilanlar, simdi, toplantiSaati, turu } from './cekirdek.js';
 import { bildir, depo, guvenli, kisiAdi, oturum, yazabilir } from './baglam.js';
 
 export const TURLER = { not: 'Not', karar: 'Karar', is: 'İş' };
@@ -25,13 +25,29 @@ export function tik(pid, k, kaybolur = false) {
 /** Satırın başı: işte tik kutusu, not ve kararda türün işareti */
 export const satirBasi = (pid, k) => (turu(k) === 'is' ? tik(pid, k) : h('span', { class: `im im-${turu(k)}`, title: TURLER[turu(k)] }, simge(turu(k))));
 
+/* Geri sayım: ekran yeniden çizilmeden, yalnız yazısı değişir */
+function sayacYaz(e) {
+  const k = kalanSure(e.dataset.termin);
+  e.className = `sayac${k.gecti ? ' gecti' : k.yakin ? ' yakin' : ''}`;
+  if (e.lastChild.textContent !== k.yazi) e.lastChild.textContent = k.yazi;
+}
+function sayac(termin) {
+  if (!kalanSure(termin)) return null;
+  const e = h('span', { 'data-termin': termin, title: 'Süre, termin gününün sonunda dolar' }, simge('saat'), h('span'));
+  sayacYaz(e);
+  return e;
+}
+export const sayaclariTazele = () => document.querySelectorAll('.sayac').forEach(sayacYaz);
+setInterval(sayaclariTazele, 5000);
+document.addEventListener('visibilitychange', sayaclariTazele); // arka planda zamanlayıcı yavaşlar
+
 export function kararBilgisi(k, { toplanti = false, yazan = true } = {}) {
-  const gec = gecikti(k, bugun());
   const is = turu(k) === 'is';
   const parcalar = [
     turu(k) === 'karar' && h('span', { class: 'etiket' }, 'Karar'),
     is && k.sorumlu && h('span', { class: 'sorumlu', title: 'Sorumlu' }, simge('kisi'), k.sorumlu),
-    is && k.termin && h('span', { class: gec ? 'gec' : '', title: 'Termin' }, simge('takvim'), `${kisaGun(k.termin)}${gec ? ', gecikti' : ''}`),
+    is && k.termin && h('span', { title: 'Termin' }, simge('takvim'), kisaGun(k.termin)),
+    is && k.termin && !k.yapildi && sayac(k.termin),
     is && k.yapildi && h('span', { class: 'yapildi' }, `Yapıldı: ${[kisaGun(k.yapildi), k.yapan && kisiAdi(k.yapan)].filter(Boolean).join(', ')}`),
     toplanti && h('span', {}, `${kisaGun(k.tarih)} toplantısı`),
     yazan && k.yazan && h('span', { class: 'yazan', title: `Yazan: ${kisiAdi(k.yazan)}${k.degistiren && k.degistiren !== k.yazan ? `, son düzenleyen: ${kisiAdi(k.degistiren)}` : ''}` }, avatar(kisiAdi(k.yazan)), kisiAdi(k.yazan))

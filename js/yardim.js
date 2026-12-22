@@ -106,7 +106,7 @@ const bolumler = () => [
     h('p', {}, 'Kararlar, işler, notlar ve fotoğraflar tutanağa kendiliğinden dizilir.')], null],
   ['isler', 'liste', 'İşleri takip edin', [
     h('p', {}, g('Yapılacaklar'), ' sayfasında bütün projelerin açık işleri durur: gecikmiş, bu hafta, daha sonra.'),
-    h('ul', {}, h('li', {}, 'Üstteki listeden ', g('Benim işlerim'), '\'i seçince yalnız sizinkiler kalır.'), h('li', {}, 'Termini geçen iş kırmızı görünür.'), h('li', {}, 'Önceki toplantılardan kalan işler, projenin sayfasında da en üstte durur.'), h('li', {}, tus('tablo', 'Excel'), ' görünen işleri dosya olarak indirir.'))], null],
+    h('ul', {}, h('li', {}, 'Üstteki listeden ', g('Benim işlerim'), '\'i seçince yalnız sizinkiler kalır.'), h('li', {}, 'Her işin yanındaki sayaç kalan süreyi gün, saat ve dakika olarak sayar. İki günden az kalınca sarı, termin geçince kırmızı olur.'), h('li', {}, 'Önceki toplantılardan kalan işler, projenin sayfasında da en üstte durur.'), h('li', {}, tus('tablo', 'Excel'), ' görünen işleri dosya olarak indirir.'))], null],
   ['sil', 'sil', 'Yanlış yazdıysanız silin', [
     tablo([['Kayıt', ['Kaleme basın, ', g('Sil'), ' deyin.']], ['Fotoğraf', ['Köşesindeki ', tus('sil'), ' düğmesine basın, “Emin misiniz?” sorusunu onaylayın.']],
       ['Toplantı', ['Toplantının altındaki ', g('Toplantıyı sil'), '\'e basın. Kazara silinmesin diye ekrandaki cümleyi aynen yazmanız istenir.']], ['Proje', ['Projenin sağ üstündeki kalemden ', g('Projeyi sil'), '. Burada da cümle yazılır.']]]),

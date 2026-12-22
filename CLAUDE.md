@@ -40,6 +40,7 @@
 - Toplantıda yazılan her satır `kararlar` listesindedir, `tur` alanı ayırır: `not`, `karar`, `is`. Türü olmayan eski kayıt iştir (`turu()`); açık ve gecikmiş sayılan yalnız iştir.
 - Toplantı ekibi `ekip-listesi` kimlikli tek kayıttır, projelerle birlikte eşitlenir (`depo.ekip`, `depo.ekipDegistir`); `depo.projeler()` onu vermez. Gerçek adlar yalnız orada durur, koda yazılmaz. Üyenin `hesap` alanı giriş adresidir, `kisiAdi` adı oradan alır.
 - Tarih ve saat `js/takvim.js` ile seçilir, `<input type="date">` kullanılmaz (kullanıcı kararı). Saat toplantının `saat` alanıdır.
+- Termin saatsizdir, süre o günün sonunda dolar: `gecikti` ve geri sayım (`kalanSure`) aynı anı kullanır.
 - Silme (kullanıcı kararı): toplantı ve proje `cumleyleSil` (cümle aynen yazılır), fotoğraf `eminMisiniz`; hepsinin ardından "Geri al".
 - Ekranda bir düğme ya da akış değişince `js/yardim.js`'teki anlatım da değişir.
 - Kişi seçimi açılır liste değildir (kullanıcı kararı): `kisiSecici`.

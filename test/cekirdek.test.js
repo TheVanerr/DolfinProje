@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { acikIsler, alanYaz, ara, aySayfasi, birlestir, gecikti, isGruplari, kapakFotosu, kararlar, modelinKararlari, katilanlar, kisiListesi, metneCevir, projeKimligi, sade, sonHareket, sorumlular, toplantiGunleri, toplantiSaati, toplantiSil, toplantiYaz, yeniProje } from '../js/cekirdek.js';
+import { acikIsler, alanYaz, ara, aySayfasi, birlestir, gecikti, isGruplari, kalanSure, kapakFotosu, kararlar, modelinKararlari, katilanlar, kisiListesi, metneCevir, projeKimligi, sade, sonHareket, sorumlular, toplantiGunleri, toplantiSaati, toplantiSil, toplantiYaz, yeniProje } from '../js/cekirdek.js';
 
 const karar = (id, metin, ek) => ({ id, tarih: '2026-01-01', metin, olusturma: '2026-01-01T10:00:00.000Z', ...ek });
 const proje = (ek) => ({ ...yeniProje({ seriNo: '1234567', firma: 'Örnek A', model: 'KBN 1B' }), ...ek });
@@ -56,6 +56,19 @@ test('toplantı silinir: yalnız o günün kayıtları, fotoğrafları, katılan
   assert.equal(toplantiGunleri(birlestir(eski, p)).length, 1); // başka cihazın eski kopyası geri getirmez
   geri(p);
   assert.deepEqual(gorunen(), [['2026-01-08', '2026-01-01'], ['c', 'a'], ['f1', 'f2', 'f3'], '14:30', 2]);
+});
+
+test('geri sayım termin gününün sonuna kadardır', () => {
+  const an = (s) => new Date(s).getTime(); // yerel saat
+  const k = (s, t = '2026-12-29') => kalanSure(t, an(s));
+  assert.deepEqual(k('2026-12-22T12:56'), { gecti: false, yakin: false, yazi: '7 gün 11 saat 4 dakika kaldı' });
+  assert.deepEqual(k('2026-12-28T00:00'), { gecti: false, yakin: false, yazi: '2 gün 0 saat 0 dakika kaldı' });
+  assert.deepEqual(k('2026-12-29T22:30'), { gecti: false, yakin: true, yazi: '1 saat 30 dakika kaldı' });
+  assert.equal(k('2026-12-29T23:59:40').yazi, '1 dakika kaldı');
+  assert.deepEqual(k('2026-12-30T00:00'), { gecti: true, yakin: false, yazi: '1 dakika gecikti' });
+  assert.equal(k('2027-01-02T01:05').yazi, '3 gün 1 saat 5 dakika gecikti');
+  assert.equal(gecikti({ termin: '2026-12-29' }, '2026-12-29'), false);
+  assert.deepEqual([kalanSure('yarın'), kalanSure('2026-99-99'), kalanSure(null)], [null, null, null]);
 });
 
 test('yalnız saati seçilen gün de toplantıdır', () => {

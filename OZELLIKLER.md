@@ -24,6 +24,7 @@
 
 **Yapılacaklar**
 - Süren bütün projelerin açık işleri tek sayfada, üç sütunda: gecikmiş, bu hafta, daha sonra
+- Terminli her işte geri sayım: kalan gün, saat, dakika; iki günden az kalınca sarı, geçince kırmızı
 - Sorumluya göre süzülür ("Benim işlerim"), geciken kırmızı görünür
 - Görünen işler Excel dosyası olarak indirilir
 
