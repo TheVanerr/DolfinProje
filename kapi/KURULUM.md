@@ -56,6 +56,7 @@ Yalnız yukarıdaki komut çalışmazsa.
    | Drive'da yalnız bu uygulamanın oluşturduğu dosyalar | Orijinal fotoğraflar; Drive'ınızdaki öteki dosyaları göremez |
    | Dış hizmete bağlanma | GitHub |
    | E-posta adresinizi görme | İlk yönetici sizsiniz |
+   | Siz yokken de çalışma | Bildirimler: on dakikada bir bakar, mesai dışında hemen çıkar |
 
 4. Verilen, `/exec` ile biten adresi kopyalayın ve bir kez **gizli pencerede** açın. "Dolfin Proje kapısı çalışıyor" yazmalı. Google girişi istiyorsa erişim **Herkes** değildir.
 
@@ -87,6 +88,7 @@ Düzenleyicide üstteki işlev listesinden **denetle**'yi seçip **Çalıştır*
 | GitHub anahtarının izni yok ya da süresi dolmuş | Uygulamada durum düğmesi → **Kapı ayarları** → yeni anahtar. |
 | Giriş kodu gelmiyor | İstenmeyen (spam) klasörüne bakın. Kişisel Gmail hesabı günde en çok 100 kişiye e-posta gönderir. Kapıyı kuran kişi **denetle**'nin günlüğe yazdığı kodla da girebilir. |
 | "Çok fazla kod istendi" ya da "Çok fazla yanlış deneme" | Yönetici **Kişiler**'de o kişinin kalemine, sonra **Kaydet**'e basar; sınır sıfırlanır. Takılan, kapıyı kuran kişiyse **denetle**'yi çalıştırır. |
+| Bildirim gelmiyor | Kişi uygulamada durum düğmesi → **Bildirimler → Deneme gönder**'e bassın. O geliyorsa adı **Toplantı ekibi**'nde Gmail adresiyle eşleşmemiştir ya da mesai dışıdır. Gelmiyorsa telefonun bildirim ve pil tasarrufu ayarlarına bakın, bildirimi kapatıp yeniden açın. |
 | Cihaz kayboldu ya da çalındı | Yönetici o kişiyi **Kişiler**'den çıkarıp yeniden ekler: eski cihazları veriye ulaşamaz, içlerindeki kayıtlar ilk bağlantıda silinir. Cihaz kapıyı kuran kişininse betikte **Proje ayarları → Komut dosyası özellikleri**'nden `IMZA` satırını silin: herkes yeniden giriş yapar, kayıtlar durur. |
 | "Bağlantı kurulamadı" ya da "Kapı yanıt vermiyor" | `/exec` adresini gizli pencerede açın. "Çalışıyor" yazmıyorsa **Dağıt → Dağıtımları yönet**'te erişimin **Herkes** olduğuna bakın. |
 | Drive'da yer kalmadı | Yer açılana kadar fotoğraflar cihazda bekler, kararlar gitmeye devam eder. Kalan yer **Kapı ayarları**'nda yazar. |

@@ -7,7 +7,7 @@ import { base64, baytlar, gitKimligi } from './kapi.js';
 
 export const KOD = '123456';
 const SIRA = { okur: 1, yazar: 2, yonetici: 3 };
-const GEREKEN = { dosyaBasla: 'yazar', dosyaParca: 'yazar', kisiler: 'yonetici', kisiYaz: 'yonetici', kisiSil: 'yonetici', kapiDurumu: 'yonetici', anahtarYaz: 'yonetici' };
+const GEREKEN = { dosyaBasla: 'yazar', dosyaParca: 'yazar', kisiler: 'yonetici', kisiYaz: 'yonetici', kisiSil: 'yonetici', mesaiYaz: 'yonetici', kapiDurumu: 'yonetici', anahtarYaz: 'yonetici' };
 const hata = (kod, mesaj, ek) => Object.assign(new Error(mesaj), { kod, ...ek });
 
 const kayitListesi = (v) => Array.isArray(v) && v.length > 0 && v.every((k) => k && typeof k === 'object' && k.id);
@@ -40,7 +40,35 @@ export function testKapisi({ yerel, anahtar = () => '', kopuk = () => false, kil
   }
   const ilerlet = async () => { const bas = String(Number(await oku('bas', '0')) + 1); await yaz('bas', bas); return bas; };
 
+  async function bildirimDurumu(ben) {
+    const b = await oku('bildirimler', {});
+    const { yeni = true, termin = true } = b[ben.e] || {};
+    return { anahtar: 'test', tercih: { yeni, termin }, mesai: await oku('mesai', { bas: 8, son: 18, gunler: [1, 2, 3, 4, 5] }),
+      ...(ben.y === 'yonetici' && { cihazlar: Object.fromEntries(Object.entries(b).map(([e, x]) => [e, x.c.length])) }) };
+  }
+
   const islemler = {
+    bildirimDurumu: (_, ben) => bildirimDurumu(ben),
+    async bildirimYaz({ ekle, sil, tercih = {} }, ben) {
+      if (ekle && !String(ekle.endpoint).startsWith('https://')) throw hata('GECERSIZ', 'Bu tarayıcının bildirim adresi tanınmadı.');
+      const b = await oku('bildirimler', {});
+      for (const x of Object.values(b)) x.c = x.c.filter((u) => u !== sil && u !== (ekle || {}).endpoint);
+      const k = b[ben.e] ||= { c: [] };
+      if (ekle) k.c.push(ekle.endpoint);
+      for (const t of ['yeni', 'termin']) if (typeof tercih[t] === 'boolean') k[t] = tercih[t];
+      await yaz('bildirimler', b);
+      return bildirimDurumu(ben);
+    },
+    async bildirimDene({ adres }, ben) {
+      if (!((await oku('bildirimler', {}))[ben.e] || { c: [] }).c.includes(adres)) throw hata('GECERSIZ', 'Bu cihazda bildirim açık değil, kapatıp yeniden açın.');
+      return {};
+    },
+    async mesaiYaz({ bas, son, gunler = [] }, ben) {
+      if (!(bas >= 0 && son <= 24 && bas < son)) throw hata('GECERSIZ', 'Mesai bitişi başlangıcından sonra olmalı.');
+      if (!gunler.length) throw hata('GECERSIZ', 'En az bir gün seçin.');
+      await yaz('mesai', { bas, son, gunler: [...gunler].sort() });
+      return bildirimDurumu(ben);
+    },
     async kodIste({ eposta }) { if (!await bul(eposta)) throw hata('TANIMSIZ', 'Bu adres tanımlı değil. Yöneticiden sizi eklemesini isteyin.'); return {}; },
     async kodGir({ eposta, kod }) {
       const k = await bul(eposta);
@@ -50,6 +78,7 @@ export function testKapisi({ yerel, anahtar = () => '', kopuk = () => false, kil
     async esitle({ bas, ilk, degisen = [], kucukler = [] }, ben) {
       if ((degisen.length || kucukler.length) && SIRA[ben.y] < 2) throw hata('YETKI', 'Yalnız görme yetkiniz var.');
       const cevap = ilk ? { ben: { e: ben.e, a: ben.a, y: ben.y }, kisiler: adlar(await oku('kisiler', [])), githubBitis: '' } : {};
+      cevap.surum = 2;
       const onceki = await oku('bas', '0');
       cevap.projeler = [];
       for (const p of degisen) cevap.projeler.push(await projeYaz(p, ben.e));
@@ -106,6 +135,9 @@ export function testKapisi({ yerel, anahtar = () => '', kopuk = () => false, kil
       if (!k || k.sahip) throw hata('GECERSIZ', 'Bu kişi çıkarılamaz.');
       k.p = true;
       await yaz('kisiler', l);
+      const b = await oku('bildirimler', {});
+      delete b[k.e];
+      await yaz('bildirimler', b);
       return goster(l);
     },
     kapiDurumu: async () => ({ github: true, githubBitis: '', driveDolu: 6 * 2 ** 30, driveToplam: 15 * 2 ** 30 }),

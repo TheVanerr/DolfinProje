@@ -28,6 +28,13 @@
 - Sorumluya göre süzülür ("Benim işlerim"), geciken kırmızı görünür
 - Görünen işler Excel dosyası olarak indirilir
 
+**Bildirim**
+- Telefona, tablete ya da bilgisayara bildirim: iş verilince ya da termini değişince, termine bir iş günü kala, son gün ve termin geçince
+- Yalnız mesai saatlerinde gelir (ilk ayar hafta içi 08:00–18:00, yönetici değiştirir); mesai dışında verilen iş sonraki iş günü sabahına kalır
+- Sabahki hatırlatmalar tek bildirimde toplanır; kişi istemediği türü kapatır, dokununca o iş açılır
+- Yönetici, Toplantı ekibi'nde adın altına Gmail adresini yazar: giriş izni ve eşleştirme tek adımda. Bildirimi kimin açtığını görür
+- Ücretsizdir: tarayıcının kendi bildirim kanalı kullanılır; günde en çok 400 bildirim, her biri bir kez denenir
+
 **Fotoğraf**
 - Orijinal dosya hiç değişmeden saklanır: sıkıştırma ve küçültme yok, yerine ulaştığı özetiyle doğrulanır (fotoğraf başına en çok 100 MB)
 - Kamera, galeri, sürükle bırak ya da yapıştırma ile eklenir; Android'de galeriden "Paylaş → Dolfin Proje" ile de
@@ -61,7 +68,7 @@
 
 | | Özellik | Ne sağlar |
 |---|---|---|
-| 1 | Haftalık e-posta | Her sorumluya pazartesi sabahı açık ve geciken işleri |
+| 1 | Haftalık e-posta | Bildirimi açmayanlara da pazartesi sabahı açık ve geciken işleri |
 | 2 | Kaydın geçmişi | Kim, ne zaman, neyi değiştirdi (bilgi Git'te birikiyor, yalnız ekranı eksik) |
 | 3 | Fotoğrafa açıklama ve ok/daire çizme | Orijinal bozulmaz, çizim ayrı saklanır |
 | 4 | Dosya ekleme | PDF, DXF, video |

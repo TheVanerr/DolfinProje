@@ -1,15 +1,15 @@
 /* Program dosyaları cihazda saklanır, bağlantı yokken de açılır. Önce ağ: internet varken hep yeni sürüm gelir.
    Veri (script.google.com) buradan geçmez. Aynı adreste başka Dolfin uygulamaları da var: yalnız kendi önbelleği silinir. */
 const ON_EK = 'dolfinproje-';
-const ONBELLEK = `${ON_EK}v7`;
+const ONBELLEK = `${ON_EK}v8`;
 const PAYLASILAN = `${ON_EK}paylas`; // galeriden paylaşılan fotoğraflar, js/paylas.js alana kadar
 const AG_BEKLEME = 4000;
 const DOSYALAR = [
   './', 'manifest.webmanifest', 'css/stil.css',
-  'js/app.js', 'js/arac.js', 'js/ayar.js', 'js/baglam.js', 'js/cekirdek.js', 'js/depo.js', 'js/foto.js', 'js/fotolar.js', 'js/giris.js',
+  'js/app.js', 'js/arac.js', 'js/ayar.js', 'js/baglam.js', 'js/bildirimler.js', 'js/cekirdek.js', 'js/depo.js', 'js/foto.js', 'js/fotolar.js', 'js/giris.js',
   'js/gunluk.js', 'js/kapi.js', 'js/karar.js', 'js/kisisec.js', 'js/liste.js', 'js/ornek.js', 'js/ortam.js', 'js/paylas.js', 'js/pencere.js', 'js/proje.js', 'js/ses.js', 'js/surum.js', 'js/takvim.js',
   'js/testkapi.js', 'js/testmodu.js', 'js/tutanak.js', 'js/yardim.js', 'js/yerel.js', 'js/yukle.js',
-  'assets/dolfin.png', 'assets/karekod.svg', 'assets/simge.svg', 'assets/simge-180.png', 'assets/simge-192.png', 'assets/simge-512.png', 'assets/simge-maskeli-512.png'
+  'assets/dolfin.png', 'assets/karekod.svg', 'assets/rozet-96.png', 'assets/simge.svg', 'assets/simge-180.png', 'assets/simge-192.png', 'assets/simge-512.png', 'assets/simge-maskeli-512.png'
 ];
 
 self.addEventListener('install', (e) => e.waitUntil((async () => {
@@ -31,6 +31,27 @@ async function paylasilaniAl(istek) {
   for (const [i, d] of dosyalar.entries()) await o.put(`paylas/${i}`, new Response(d, { headers: { 'Content-Type': d.type || 'application/octet-stream', 'X-Ad': encodeURIComponent(d.name) } }));
   return Response.redirect('./#/paylas', 303);
 }
+
+/* Bildirim: kapı gönderir (kapi/Kod.gs > gonder_). { b: başlık, m: yazı, a: açılacak adres, t: etiket } */
+self.addEventListener('push', (e) => {
+  let v = {};
+  try { v = e.data.json(); } catch { /* yazısız gelen bildirim de gösterilir: göstermemek iznin düşmesine yol açar */ }
+  e.waitUntil(self.registration.showNotification(v.b || 'Dolfin Proje', {
+    body: v.m || '', lang: 'tr', icon: 'assets/simge-192.png', badge: 'assets/rozet-96.png', data: { adres: v.a }, ...(v.t && { tag: v.t, renotify: true })
+  }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const { adres } = e.notification.data || {};
+  const hedef = /^#\/[\w/-]*$/.test(adres) ? adres : '#/';
+  e.waitUntil((async () => {
+    const acik = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).find((c) => c.url.startsWith(self.registration.scope) && !new URL(c.url).search);
+    if (acik) {
+      try { await acik.focus(); acik.postMessage({ adres: hedef }); return; } catch { /* öne getirilemedi: yeni pencerede açılır */ }
+    }
+    await self.clients.openWindow(`./${hedef}`);
+  })());
+});
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);

@@ -1,13 +1,14 @@
 /* Dolfin Proje: yön, durum göstergesi, açılış.
-   Adres: #/ · #/acik · #/yeni (yeni proje) · #/paylas (paylaşılan fotoğraf) · #/yardim · #/p/<proje> · #/p/<proje>/k/<karar> · #/p/<proje>/f/<foto> · #/p/<proje>/t/<gün>
+   Adres: #/ · #/acik · #/benim (açık işlerde "Benim işlerim") · #/yeni (yeni proje) · #/paylas (paylaşılan fotoğraf) · #/yardim · #/p/<proje> · #/p/<proje>/k/<karar> · #/p/<proje>/f/<foto> · #/p/<proje>/t/<gün>
    (telefonun geri tuşu bu yüzden çalışır) */
 
 import { avatar, bugun, h, simge, tarihSaat } from './arac.js';
 import { acikIsler, EKIP, gecikti } from './cekirdek.js';
 import { acilisIletisi, benimAdim, depo, ekipAl, guvenli, ilkEsitleme, bildir, cihaziBosalt, kapili, oturum, testModu, yazabilir, yonetici } from './baglam.js';
+import { bildirimTazele } from './bildirimler.js';
 import { bakiciAc, bakiciKapat, resimleriTamamla } from './fotolar.js';
 import { girisFormu } from './giris.js';
-import { acikSayfasi, listeSayfasi } from './liste.js';
+import { acikSayfasi, benimIslerim, listeSayfasi } from './liste.js';
 import { AD, TEST } from './ortam.js';
 import { paylasSayfasi } from './paylas.js';
 import { girisPenceresi, hesapPenceresi, kapiPenceresi, kapiUyarisi, kisilerPenceresi, KURULUM, projePenceresi } from './pencere.js';
@@ -46,6 +47,8 @@ function girisSayfasi() {
 
 async function yonlendir() {
   if (kapili && !oturum.ben) { girisSayfasi(); return; }
+  const benim = location.hash === '#/benim'; // bildirimden gelinir
+  if (benim) { benimIslerim(); history.replaceState(null, '', '#/acik'); }
   const adres = location.hash || '#/';
   const [, pid, tur, kid] = adres.match(/^#\/p\/([a-z0-9-]+)(?:\/([fkt])\/([A-Za-z0-9-]+))?$/) || [];
   if (tur !== 'f') oncekiAdres = adres;
@@ -67,7 +70,7 @@ async function yonlendir() {
     history.replaceState(null, '', oncekiAdres);
   }
   const bu = sayfa;
-  if (yeni || tur === 'k') await bu.ciz();
+  if (yeni || benim || tur === 'k') await bu.ciz();
   if (bu.kapandi) return;
   document.title = bu.baslik;
   if (yeni && tur !== 'k') scrollTo(0, pid ? 0 : kaydirma.get(anahtar) || 0);
@@ -190,9 +193,19 @@ guvenli(async () => {
   await yonlendir();
   await esitleme;
   if (sayfa) await sayfa.ciz();
+  await bildirimTazele();
 })();
 
 if (!TEST) localStorage.removeItem('dolfinproje_github'); // ilk sürümün anahtarı
 // Tarayıcı yer açmak için gönderilmemiş fotoğrafları silmesin
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  // Bildirime dokunulunca açık olan uygulama o işe gider
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (TEST || !e.data || !/^#\/[\w/-]*$/.test(e.data.adres)) return;
+    document.querySelectorAll('dialog').forEach((d) => d.close());
+    location.hash = e.data.adres;
+    depo.esitle();
+  });
+}

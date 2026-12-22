@@ -10,7 +10,7 @@
 
 | Dosya | İş |
 |---|---|
-| `kapi/Kod.gs` | Kapı (Google Apps Script): giriş, kişiler, GitHub'a commit, Drive'a yükleme. GitHub anahtarı yalnız burada |
+| `kapi/Kod.gs` | Kapı (Google Apps Script): giriş, kişiler, GitHub'a commit, Drive'a yükleme, bildirim. GitHub anahtarı yalnız burada |
 | `js/ayar.js` | Kapının adresi; boşsa kayıtlar yalnız cihazda |
 | `js/cekirdek.js` | Veri kuralları, birleştirme, arama (tarayıcıdan bağımsız) |
 | `js/depo.js`, `js/yerel.js` | Yerel kayıt (IndexedDB) ve eşitleme |
@@ -20,6 +20,7 @@
 | `js/gunluk.js`, `js/surum.js` | Hata günlüğü ve sorun raporu; yayındaki sürüm (yayınlama komutu yazar) |
 | `js/app.js` | Adresler (`#/…`), durum göstergesi, açılış |
 | `js/liste.js`, `js/proje.js`, `js/karar.js`, `js/tutanak.js`, `js/pencere.js`, `js/giris.js`, `js/fotolar.js`, `js/foto.js`, `js/kisisec.js`, `js/takvim.js`, `js/yardim.js` | Ekranlar |
+| `js/bildirimler.js` | Telefona bildirim: açma, tercih, mesai saatleri. Gönderen `kapi/Kod.gs` > `zamanla`, gösteren `sw.js` |
 | `js/ses.js` | Sesle yazma (tarayıcının konuşma tanıması) |
 | `js/yukle.js`, `js/paylas.js` | Uygulama olarak yükleme, simge sayısı, ekranı açık tutma; galeriden paylaşılan fotoğraf (`sw.js` ile) |
 
@@ -27,7 +28,10 @@
 
 - Var olan kaydın alanı yalnız `alanYaz` ile değişir: `an` damgasını o yazar, yoksa değişiklik birleştirmede kaybolur. Kayıt silinmez, `silindi: true` işaretlenir.
 - Birleştirme kuralı iki yerde yazılıdır (`js/cekirdek.js` > `birlestir`, `kapi/Kod.gs` > `birlestir_`). Biri değişirse öteki de değişir; `test/kapi.test.js` ikisini karşılaştırır.
-- Kapı alanların anlamını bilmez: karara ya da projeye yeni alan eklemek kapıyı yeniden dağıtmayı gerektirmez. `yazan`, `degistiren` ve `yapan` alanlarını yalnız kapı yazar.
+- Kapı kayıtları birleştirirken alanların anlamını bilmez (yalnız bildirimler `tur`, `sorumlu`, `termin`, `yapildi` alanlarını okur): karara ya da projeye yeni alan eklemek kapıyı yeniden dağıtmayı gerektirmez. `yazan`, `degistiren` ve `yapan` alanlarını yalnız kapı yazar.
+- Bildirim yalnız mesai saatlerinde gider (kullanıcı kararı): saat denetimi `zamanla_`'nın ilk satırlarındadır, mesai dışında tek istisna kişinin kendi istediği denemedir. Beklenmeyen fatura istenmiyor: önce gönderildi diye işaretlenir sonra gönderilir, başarısız olan yeniden denenmez, günde `GUNLUK_EN` aşılmaz.
+- Bildirimin imzası ve şifresi `Kod.gs`'te elle yazılıdır (Apps Script'te P-256 ve AES yok); `test/bildirim.test.js` Node'un kriptosuyla doğrular. İşin sahibi addan bulunur: `sade_` ile `js/cekirdek.js` > `sade` aynı kalmalıdır. Kişinin adresi bildirim sunucusuna gönderilmez.
+- `VAPID` özelliği silinirse bütün cihazlar bildirimi yeniden açmak zorunda kalır.
 - Projeye eklenen her kayıt listesinin kayıtları `id` taşır; kapı onları bundan tanır ve kimliksiz kaydı, geçersiz ya da ileri tarihli damgayı temizler (`temizle_`).
 - Kapıya her istek `js/baglam.js` > `cagir` ile gider: oturumu düşeni ve erişimi kaldırılan cihazı o karşılar.
 - `Kod.gs` ES2019 ile sınırlıdır (`?.`, `??` yok). İç işlevlerin adı `_` ile biter: düzenleyicinin listesinde yalnız giriş noktaları ve `denetle` görünür. `kilitli_` iç içe çağrılmaz. `denetle` dosyadaki ilk işlev kalır: düzenleyici ilk işlevi seçili açar, kurulumda kullanıcı yalnız Çalıştır'a basar.

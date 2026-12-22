@@ -13,7 +13,7 @@ const OTURUM = `${AD}_oturum`;
 const ILETI = `${AD}_ileti`;
 export const kapili = TEST || !!KAPI;
 
-/** { anahtar, ben: { e: adres, a: ad, y: yetki }, kisiler: [{ e, a }], githubBitis, drive } */
+/** { anahtar, ben: { e: adres, a: ad, y: yetki }, kisiler: [{ e, a }], githubBitis, drive, surum: kapının sürümü } */
 export const oturum = (() => { try { return JSON.parse(localStorage.getItem(OTURUM)) || {}; } catch { return {}; } })();
 let bosaltma = null;
 export function oturumYaz(yama) {
@@ -52,7 +52,7 @@ export const depo = depoKur({
   girisVar: () => !!oturum.anahtar,
   tanit: (y) => {
     const yetki = oturum.ben && oturum.ben.y;
-    oturumYaz({ ben: y.ben, kisiler: y.kisiler, githubBitis: y.githubBitis, drive: y.drive || '' });
+    oturumYaz({ ben: y.ben, kisiler: y.kisiler, githubBitis: y.githubBitis, drive: y.drive || '', surum: y.surum });
     if (yetki && yetki !== y.ben.y) location.reload(); // düğmeler yeni yetkiye göre çizilsin
   },
   tanitGerek: () => !!oturum.drive, // sorun giderilince uyarı kendiliğinden kalksın
@@ -62,10 +62,17 @@ export const depo = depoKur({
 /** İlk eşitleme bitene kadar boş ekran "proje yok" demez */
 export const ilkEsitleme = () => { const s = depo.durum(); return !s.son && (s.durum === 'bosta' || s.durum === 'esitleniyor'); };
 
+async function aboneligiKapat() {
+  const kayit = await navigator.serviceWorker.getRegistration();
+  const a = kayit && kayit.pushManager && await kayit.pushManager.getSubscription();
+  if (a) await a.unsubscribe();
+}
 /** Çıkışta ve erişim kaldırılınca: bu cihazda hiçbir kayıt kalmaz. Yarıda kesilirse oturum durur, sonraki açılışta yeniden denenir */
 export function cihaziBosalt(ileti = '') {
   bosaltma ||= (async () => {
     await yerel.bosalt();
+    // Çıkan kişinin bildirimleri bu cihaza gelmesin; kapı, kapanan adresi ilk gönderişte siler
+    if (!TEST && navigator.serviceWorker) await Promise.race([aboneligiKapat().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
     for (const ad of Object.keys(localStorage)) if (ad.startsWith(`${AD}_`)) localStorage.removeItem(ad);
     if (ileti) localStorage.setItem(ILETI, ileti);
     location.replace(ADRES);

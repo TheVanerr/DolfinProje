@@ -1,6 +1,7 @@
 /* Test modunun kapısı gerçek kapı gibi davranmalı: aynı işler ikisinde de aynı sonucu verir */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createECDH } from 'node:crypto';
 import { kapiKur } from '../js/kapi.js';
 import { bellekYerel } from '../js/yerel.js';
 import { depoKur } from '../js/depo.js';
@@ -67,6 +68,20 @@ test('yetkiler iki kapıda aynı', async () => {
       kod(OKUR, 'esitle', { bas: null }), kod(OKUR, 'esitle', { bas: null, degisen: [proje] }), kod(OKUR, 'kisiler'), kod(YAZAR, 'kisiYaz', { eposta: 'x@example.com', ad: 'x', yetki: 'yazar' }),
       kod(YONETICI, 'kisiYaz', { eposta: YONETICI, ad: 'x', yetki: 'okur' }), kod(YONETICI, 'kisiYaz', { eposta: 'bozuk', ad: 'x', yetki: 'okur' }), kod(YONETICI, 'kodIste', { eposta: 'yok@example.com' }), kod(YONETICI, 'kapiDurumu')
     ]);
+  };
+  assert.deepEqual(await sonuc(await testli()), await sonuc(await gercek()));
+});
+
+test('bildirim ayarları iki kapıda aynı', async () => {
+  const keys = { p256dh: createECDH('prime256v1').generateKeys('base64url'), auth: 'A'.repeat(22) };
+  const sonuc = async (kisi) => {
+    const l = [];
+    for (const [e, ...a] of [
+      [OKUR, 'bildirimDurumu'], [OKUR, 'bildirimYaz', { ekle: { endpoint: 'https://fcm.googleapis.com/fcm/send/cihaz-1', keys } }], [YAZAR, 'bildirimYaz', { ekle: { endpoint: 'https://fcm.googleapis.com/fcm/send/cihaz-1', keys }, tercih: { yeni: false } }],
+      [OKUR, 'bildirimDene', { adres: 'https://fcm.googleapis.com/fcm/send/cihaz-1' }], [YONETICI, 'bildirimDurumu'], [YAZAR, 'mesaiYaz', { bas: 9, son: 17, gunler: [1] }], [YONETICI, 'mesaiYaz', { bas: 17, son: 9, gunler: [1] }],
+      [YONETICI, 'mesaiYaz', { bas: 9, son: 17, gunler: [] }], [YONETICI, 'mesaiYaz', { bas: 9, son: 17, gunler: [5, 1] }], [YAZAR, 'bildirimYaz', { sil: 'https://fcm.googleapis.com/fcm/send/cihaz-1' }], [YONETICI, 'kisiSil', { eposta: YAZAR }], [YONETICI, 'bildirimDurumu']
+    ]) l.push(await kisi(e)(...a).then((y) => (a[0] === 'kisiSil' ? 'tamam' : JSON.parse(JSON.stringify({ ...y, anahtar: undefined, tamam: undefined }))), (x) => x.kod));
+    return l;
   };
   assert.deepEqual(await sonuc(await testli()), await sonuc(await gercek()));
 });

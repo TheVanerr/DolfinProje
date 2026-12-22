@@ -12,7 +12,9 @@ Adres: **https://thevanerr.github.io/DolfinProje/**
 
 Birkaç kişi aynı anda yazabilir; yazılanlar öbür ekranlara yaklaşık 15 saniyede gelir. Bütün projelerin açık işleri **Yapılacaklar** sayfasındadır.
 
-**Toplantı ekibi** (sağ üstteki durum düğmesi): katılan ve sorumlu seçilirken görünen adlar. Giriş izni ayrıdır, onu yönetici **Kişiler**'den verir.
+**Toplantı ekibi** (sağ üstteki durum düğmesi): katılan ve sorumlu seçilirken görünen adlar. Yönetici adın altına Gmail adresini yazınca o kişi giriş izni alır; yetki **Kişiler**'den değiştirilir.
+
+**Bildirim:** Projeler sayfasındaki **Bildirimleri aç** ile her cihazda bir kez açılır (iPhone'da önce ana ekrana eklenir). İş verilince ve termin yaklaşınca, yalnız mesai saatlerinde gelir. Mesai saatlerini yönetici, durum düğmesi → **Bildirimler**'den değiştirir. Kişinin hangi işlerin sorumlusu olduğu **Toplantı ekibi**'nde adının altındaki Gmail adresinden bilinir.
 
 **Sesle yazma** en iyi Chrome'da çalışır ve internet ister. Uygulama sesi kaydetmez; tarayıcı, yazıya çevirmek için sesi kendi hizmetine (Google, Microsoft ya da Apple) gönderir. iPhone'da ana ekrandaki uygulamada açılmazsa klavyedeki mikrofon kullanılır.
 

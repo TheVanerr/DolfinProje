@@ -173,19 +173,29 @@ export function sahteDrive() {
 
 /* ── Apps Script ── */
 
+/* ── Tarayıcıların bildirim sunucuları ── */
+
+export function sahteItme() {
+  const i = { gelen: [], yanit: () => 201 };
+  i.iste = (yontem, url, basliklar, govde) => { i.gelen.push({ url, basliklar, govde }); return { status: i.yanit(url), headers: {}, body: Buffer.alloc(0) }; };
+  return i;
+}
+
 export function sahteKapi({ sahip = 'sahip@example.com', github = sahteGithub(), drive = sahteDrive(), kaynak = KAYNAK, iste } = {}) {
   let kayma = 0;
   const saat = () => Date.now() + kayma;
   const ozellikler = new Map();
   const onbellek = new Map();
   let kilitli = false;
-  const k = { github, drive, ozellikler, postalar: [], gunluk: [], postaBozuk: false, mesgul: false, sahip, eksikIzin: '' };
+  const itme = sahteItme();
+  const k = { github, drive, itme, tetikler: [], ozellikler, postalar: [], gunluk: [], postaBozuk: false, mesgul: false, sahip, eksikIzin: '' };
   /** Kurulumda kutucuğu işaretlenmemiş izin: hizmet çağrılınca Google bu iletiyi verir (dili hesaba göre değişir, adres değişmez) */
   const izin = (ad, hizmet) => { if (k.eksikIzin === ad) throw new Error(`${hizmet} işlevini çağırma izniniz yok. Gerekli izinler: https://www.googleapis.com/auth/${ad}`); };
 
   const yazi = (v, enCok, ne) => { if (typeof v !== 'string' || Buffer.byteLength(v) > enCok) throw new Error(`${ne} en çok ${enCok} bayt yazı olabilir`); return v; };
-  const ag = iste || ((yontem, url, basliklar, govde) => (url.startsWith('https://api.github.com/') ? github : drive).iste(yontem, url, basliklar, govde));
+  const ag = iste || ((yontem, url, basliklar, govde) => (url.startsWith('https://api.github.com/') ? github : url.includes('googleapis.com/drive') || url.includes('googleapis.com/upload') ? drive : itme).iste(yontem, url, basliklar, govde));
   const getir = (url, o = {}) => {
+    if (Array.isArray(o.payload) && o.payload.some((x) => x < -128 || x > 127)) throw new Error('Bayt imzalı olmalı');
     izin('script.external_request', 'UrlFetchApp.fetch');
     if (!(o.timeoutSeconds > 0 && o.timeoutSeconds <= 60)) throw new Error('Süre sınırı yok: Google 6 dakika bekler');
     const yontem = o.method || 'get';
@@ -208,6 +218,7 @@ export function sahteKapi({ sahip = 'sahip@example.com', github = sahteGithub(),
     PropertiesService: { getScriptProperties: () => ({
       getProperty: (a) => ozellikler.get(a) ?? null,
       setProperty: (a, v) => { ozellikler.set(a, yazi(v, 9000, 'Özellik')); },
+      deleteProperty: (a) => { ozellikler.delete(a); },
       getProperties: () => Object.fromEntries(ozellikler)
     }) },
     CacheService: { getScriptCache: () => ({
@@ -228,6 +239,8 @@ export function sahteKapi({ sahip = 'sahip@example.com', github = sahteGithub(),
     ScriptApp: {
       AuthMode: { FULL: 'FULL' },
       getOAuthToken: () => 'drive-jetonu',
+      getProjectTriggers: () => { izin('script.scriptapp', 'ScriptApp.getProjectTriggers'); return k.tetikler.map((ad) => ({ getHandlerFunction: () => ad })); },
+      newTrigger: (ad) => ({ timeBased: () => ({ everyMinutes: (dk) => { if (![1, 5, 10, 15, 30].includes(dk)) throw new Error('Geçersiz aralık'); return { create: () => { k.tetikler.push(ad); } }; } }) }),
       requireAllScopes: (kip) => { if (kip !== 'FULL') throw new Error('Geçersiz kip'); if (k.eksikIzin) throw new Error('Google eksik izni soruyor'); }
     },
     UrlFetchApp: { fetch: getir, fetchAll: (l) => l.map((i) => getir(i.url, i)) },
@@ -239,7 +252,11 @@ export function sahteKapi({ sahip = 'sahip@example.com', github = sahteGithub(),
       base64EncodeWebSafe: (v) => tampon(v).toString('base64').replace(/\+/g, '-').replace(/\//g, '_'),
       base64Decode: (s) => { if (!/^[A-Za-z0-9+/]*={0,2}$/.test(s)) throw new Error('Could not decode string.'); return imzali(Buffer.from(s, 'base64')); },
       computeDigest: (a, v) => ozet(createHash(a).update(tampon(v)).digest()),
-      computeHmacSha256Signature: (v, anahtar, charset) => ozet(createHmac('sha256', Buffer.from(anahtar, charset)).update(v, charset).digest()),
+      newBlob: (s) => ({ getBytes: () => imzali(Buffer.from(s, 'utf8')) }),
+      computeHmacSha256Signature: (v, anahtar, charset) => {
+        if (typeof v !== typeof anahtar || (typeof v !== 'string' && [...v, ...anahtar].some((x) => x < -128 || x > 127))) throw new Error('İkisi de yazı ya da ikisi de imzalı bayt olmalı');
+        return ozet(createHmac('sha256', tampon(anahtar)).update(tampon(v)).digest());
+      },
       formatDate: (t, dilim, bicim) => {
         const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: dilim, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(Number(t))).map((x) => [x.type, x.value]));
         return bicim.replace('yyyy', p.year).replace('MM', p.month).replace('dd', p.day).replace('HH', p.hour).replace('mm', p.minute).replace('ss', p.second);

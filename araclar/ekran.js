@@ -156,7 +156,30 @@ async function gez(ad, { once = '', ...boyut }) {
     await t.tikla('#durum');
     await pencere('hesap');
     const hesaptan = async (yazi, ne) => { await t.tikla('#durum'); await t.js(`[...document.querySelectorAll('dialog .ayar-dugme .btn')].find((b) => b.textContent === '${yazi}').click()`); await pencere(ne, `document.querySelector('dialog h2').textContent !== ''`); };
-    await hesaptan('Toplantı ekibi', 'ekip');
+    // Ekipteki adın altına yazılan Gmail giriş izni verir
+    await t.tikla('#durum');
+    await t.js("[...document.querySelectorAll('dialog .ayar-dugme .btn')].find((b) => b.textContent === 'Toplantı ekibi').click()");
+    await t.olana("document.querySelector('.adres[aria-label=\"Gmail: Ali Yılmaz\"]')?.value === 'ali@example.com'", 'adı tutan kişinin adresi görünmedi');
+    await t.js("const g = document.querySelector('.adres[aria-label=\"Gmail: Murat Demir\"]'); g.value = 'Murat@example.com'; g.dispatchEvent(new Event('change'))");
+    await t.olana("document.querySelectorAll('dialog[open]').length === 2", 'giriş izni sorusu');
+    await t.js("[...document.querySelectorAll('dialog')].pop().querySelector('.btn.ana').click()");
+    await t.olana("document.querySelector('.adres[aria-label=\"Gmail: Murat Demir\"]')?.value === 'murat@example.com' && document.querySelectorAll('dialog[open]').length === 1", 'adres kaydedilmedi');
+    await pencere('ekip');
+    // Bildirim: karttan açılır, ayarlar kapıya yazılır
+    await t.js("location.hash = '#/'");
+    await t.olana("document.querySelector('.bildirim-kart')", 'bildirim kartı');
+    await bak('bildirim-karti');
+    await t.tikla('.bildirim-kart .btn.ana');
+    await t.olana("document.querySelector('.bildirim-durum.acik') && document.querySelector('.tercihler') && document.querySelectorAll('.mesai').length === 2 && !document.querySelector('.bildirim-kart')", 'bildirim açılmadı');
+    await t.js("[...document.querySelectorAll('.mesai .cip')].find((b) => b.textContent === 'Cmt').click()");
+    await t.olana("document.querySelector('.bildirim-ayar').innerText.includes('Pzt–Cmt 08:00–18:00')", 'mesai günü kaydedilmedi');
+    await t.js("const s = document.querySelector('.mesai [aria-label=Bitiş]'); s.value = '17'; s.dispatchEvent(new Event('change'))");
+    await t.olana("document.querySelector('.bildirim-ayar').innerText.includes('Pzt–Cmt 08:00–17:00')", 'mesai saati kaydedilmedi');
+    await t.js("document.querySelector('.tercihler input').click()");
+    await t.olana("document.querySelector('.tercihler input') && !document.querySelector('.tercihler input').checked && !document.querySelector('dialog .btn.ana').disabled", 'tercih kaydedilmedi');
+    await pencere('bildirimler');
+    await t.js("location.hash = '#/benim'");
+    await t.olana("location.hash === '#/acik' && document.querySelector('.sayfa-bas select').selectedOptions[0].text === 'Benim işlerim' && [...document.querySelectorAll('.karar.is')].every((e) => e.innerText.includes('Deniz Yönetici'))", 'benim işlerim açılmadı');
     await hesaptan('Uygulamayı yükle', 'yukleme');
     await hesaptan('Telefonda aç', 'karekod');
     // Galeriden paylaşılan fotoğraf: sw.js karşılar, sayfa projeyi sorar
@@ -175,10 +198,10 @@ async function gez(ad, { once = '', ...boyut }) {
     await t.olana(ESITLENDI, 'bağlantı gelince gitmedi');
     await t.js("[...document.querySelectorAll('.test-cubuk button')].find((b) => b.textContent === 'Başkası yazsın').click()");
     await t.olana("document.querySelector('.toplantilar, .karar-bolum').innerText.includes('başka cihazdan yazdı')", 'başkasının yazdığı gelmedi');
-    await kim('ali@example.com');
+    await kim('ayse@example.com');
     await ac('#/', "document.querySelector('.ben-kimim .cip')", 'siz-kimsiniz');
-    await t.js("[...document.querySelectorAll('.ben-kimim .cip')].find((b) => b.textContent.includes('Ali Yılmaz')).click()");
-    await t.olana("!document.querySelector('.ben-kimim') && document.querySelector('h1').textContent === 'Merhaba Ali'", 'ekipte adını seçemedi');
+    await t.js("[...document.querySelectorAll('.ben-kimim .cip')].find((b) => b.textContent.includes('Ayşe Kaya')).click()");
+    await t.olana("!document.querySelector('.ben-kimim') && document.querySelector('h1').textContent === 'Merhaba Ayşe'", 'ekipte adını seçemedi');
     await t.js("location.hash = '#/p/ornek-rulman'");
     await kim('izleyen@example.com');
     await t.olana("document.querySelector('.toplanti')", 'izleyenin projesi');

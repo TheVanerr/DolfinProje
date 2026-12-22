@@ -3,6 +3,7 @@
 import { avatar, h, kisaGun, simge, tarihSaat } from './arac.js';
 import { adlar, alanYaz, kayitKimligi, kisiListesi, sade, simdi, yeniProje } from './cekirdek.js';
 import { benimAdim, bildir, cagir, cihaziBosalt, depo, ekip, ekipAl, guvenli, kapili, kisiAdi, oturum, oturumYaz, yazabilir, yonetici } from './baglam.js';
+import { bildirimPenceresi, bildirimVar } from './bildirimler.js';
 import { girisFormu } from './giris.js';
 import { sorunRaporu } from './gunluk.js';
 import { TEST } from './ortam.js';
@@ -32,8 +33,8 @@ const sor = (kur) => new Promise((tamam) => {
   d.addEventListener('close', () => tamam(evet));
 });
 /** Kolay silinen şeyler için tek soru */
-export const eminMisiniz = ({ baslik, metin, sil = 'Sil' }) => sor(({ evet, vazgec }) => h('div', { class: 'pencere' }, h('h2', {}, baslik), metin && h('p', {}, metin),
-  h('div', { class: 'pencere-alt' }, dugme('Vazgeç', vazgec), dugme([simge('sil'), sil], evet, 'ana'))));
+export const eminMisiniz = ({ baslik, metin, sil = 'Sil', im = 'sil' }) => sor(({ evet, vazgec }) => h('div', { class: 'pencere' }, h('h2', {}, baslik), metin && h('p', {}, metin),
+  h('div', { class: 'pencere-alt' }, dugme('Vazgeç', vazgec), dugme([simge(im), sil], evet, 'ana'))));
 
 /** Kazara silinmemesi gerekenler: cümle birebir yazılmadan Sil açılmaz. Yapıştırma kapalıdır */
 export const cumleyleSil = ({ baslik, metin, cumle }) => sor(({ evet, vazgec }) => {
@@ -136,6 +137,7 @@ export function hesapPenceresi() {
     h('div', { class: 'ayar-dugme' },
       yazabilir() && dugme([simge('kisiler'), 'Toplantı ekibi'], () => { d.close(); ekipPenceresi(); }),
       yonetici() && dugme([simge('kisi'), 'Kişiler'], () => { d.close(); kisilerPenceresi(); }),
+      bildirimVar() && dugme([simge('zil'), 'Bildirimler'], () => { d.close(); bildirimPenceresi(); }),
       !kuruluMu() && dugme([simge('indir'), 'Uygulamayı yükle'], () => { d.close(); yukle(); }),
       dugme([simge('yardim'), 'Yardım'], () => { d.close(); location.hash = '#/yardim'; }),
       dugme([simge('telefon'), 'Telefonda aç'], () => { d.close(); telefondaAc(); }),
@@ -154,16 +156,48 @@ export function ekipPenceresi() {
   const yeni = h('textarea', { class: 'girdi', rows: 2, autocomplete: 'off', placeholder: 'Ad Soyad\nbirkaç kişi için alt alta ya da virgülle' });
   const degistir = async (fn) => { await depo.ekipDegistir(fn); await ekipAl(); ciz(); };
   const uye = (id, alanlar) => degistir((e) => alanYaz(e.uyeler.find((u) => u.id === id), alanlar));
+  /** Yönetici, kişinin Gmail adresini adının altına yazar: hem giriş izni verilir hem işleri o hesaba bağlanır */
+  const adresYaz = async (u, girdi) => {
+    const adres = girdi.value.trim().toLowerCase();
+    if (adres === (hesabi(u) || '')) return;
+    if (!adres) {
+      await uye(u.id, { hesap: null });
+      bildir('Giriş izni durur. Kaldırmak için Kişiler penceresinden çıkarın.', { sure: 8000 });
+      return;
+    }
+    if (!(oturum.kisiler || []).some((k) => !k.p && k.e === adres)) {
+      if (!await eminMisiniz({ baslik: 'Giriş izni verilsin mi?', metin: `${u.ad}, ${adres} adresiyle girip toplantı yazabilecek ve kendi işlerinin bildirimini alacak.`, sil: 'İzin ver', im: 'tik' })) { ciz(); return; }
+      const { kisiler } = await cagir('kisiYaz', { eposta: adres, ad: u.ad, yetki: 'yazar' });
+      oturumYaz({ kisiler: kisiler.map(({ e, a, p }) => ({ e, a, p })) });
+      bildir(`${u.ad} artık ${adres} ile girebilir.`);
+    }
+    await degistir((e) => e.uyeler.forEach((x) => {
+      if (x.id === u.id) alanYaz(x, { hesap: adres });
+      else if (x.hesap === adres) alanYaz(x, { hesap: null }); // bir adres bir kişinindir
+    }));
+  };
+  const hesabi = (u) => u.hesap || ((oturum.kisiler || []).find((k) => !k.p && sade(k.a) === sade(u.ad)) || {}).e;
+  const adresGirdisi = (u) => h('input', { class: 'girdi adres', type: 'email', value: hesabi(u) || '', maxLength: 120, autocomplete: 'off', autocapitalize: 'off', spellcheck: false, placeholder: 'Gmail adresi ekle', 'aria-label': `Gmail: ${u.ad}`,
+    onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } },
+    onchange: guvenli(async (e) => {
+      const g = e.target;
+      if (g.readOnly) return; // soru açılınca kutu odağını yitirir, aynı soru ikinci kez gelmesin
+      g.readOnly = true;
+      try { await adresYaz(u, g); } finally { g.readOnly = false; }
+    }) });
   function ciz() {
-    liste.replaceChildren(...(ekip.length ? ekip.map((u) => h('div', { class: 'kisi' }, avatar(u.ad),
+    const odak = liste.contains(document.activeElement) && document.activeElement.getAttribute('aria-label'); // Tab ile geçilen kutu yeniden çizilince kaybolmasın
+    liste.replaceChildren(...(ekip.length ? ekip.map((u) => h('div', { class: 'kisi' }, avatar(u.ad), h('div', {},
       h('input', { class: 'girdi', value: u.ad, maxLength: 60, 'aria-label': `Ad: ${u.ad}`, onchange: guvenli(async (e) => {
         const ad = e.target.value.replace(/,/g, ' ').trim();
         if (ad) await uye(u.id, { ad }); else ciz();
-      }) }),
+      }) }), yonetici() && adresGirdisi(u)),
       h('button', { type: 'button', class: 'simge-btn', title: 'Çıkar', 'aria-label': `Çıkar: ${u.ad}`, onclick: guvenli(async () => {
         await uye(u.id, { silindi: true });
         bildir(`${u.ad} çıkarıldı`, { dugme: 'Geri al', tikla: guvenli(() => uye(u.id, { silindi: false })), sure: 8000 });
       }) }, simge('sil')))) : [h('p', {}, 'Henüz kimse yok.')]));
+    const yeniOdak = odak && [...liste.querySelectorAll('[aria-label]')].find((e) => e.getAttribute('aria-label') === odak);
+    if (yeniOdak) yeniOdak.focus();
   }
   const d = pencere(h('form', { class: 'pencere', onsubmit: guvenli(async (e) => {
     e.preventDefault();
@@ -176,7 +210,7 @@ export function ekipPenceresi() {
     }
     yeni.value = '';
   }) }, h('h2', {}, 'Toplantı ekibi'),
-  h('p', {}, 'Katılanlar ve sorumlu seçilirken bu kişiler görünür. Adı düzeltmek için üstüne yazın. Çıkarılan kişinin eski kayıtları durur.'), liste, yeni,
+  h('p', {}, 'Katılanlar ve sorumlu seçilirken bu kişiler görünür. Adı düzeltmek için üstüne yazın. Çıkarılan kişinin eski kayıtları durur.', yonetici() && ' Adın altına Gmail adresini yazınca o kişi girebilir ve kendi işlerinin bildirimini alır.'), liste, yeni,
   h('div', { class: 'pencere-alt' }, dugme('Kapat', () => d.close()), h('button', { class: 'btn ana' }, 'Ekle'))));
   ciz();
 }

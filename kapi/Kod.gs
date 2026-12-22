@@ -6,11 +6,13 @@
    GitHub anahtarı yalnız burada (komut dosyası özelliklerinde) durur. Drive izni drive.file'dır:
    bu betik Drive'da kendi oluşturduğu dosyalardan başkasını göremez.
 
-   Kapı karar, sorumlu, termin gibi alanların anlamını bilmez; kayıtları alan alan birleştirir.
-   Bu yüzden uygulamaya yeni özellik gelince burayı yeniden dağıtmak gerekmez.
+   - Bildirim: işin sorumlusuna, yalnız mesai saatlerinde.
+
+   Kayıtlar alan alan birleştirilir, alanların anlamına bakılmaz: uygulamaya yeni alan gelince burayı yeniden dağıtmak gerekmez.
+   Yalnız bildirimler işin sorumlusunu, terminini ve yapıldı işaretini okur.
    Kurulum ve güncelleme: depodaki kapi/KURULUM.md */
 
-const SURUM = 1;
+const SURUM = 2;
 const DEPO = 'TheVanerr/DolfinProje-veri';
 const DAL = 'main';
 const KLASOR_ADI = 'Dolfin Proje';
@@ -43,6 +45,10 @@ const ISLEMLER = {
   projeler: { is: projeler_, yetki: 'okur' },
   kucukler: { is: kucukler_, yetki: 'okur' },
   dosyaOku: { is: dosyaOku_, yetki: 'okur' },
+  bildirimDurumu: { is: bildirimDurumu_, yetki: 'okur' },
+  bildirimYaz: { is: bildirimYaz_, yetki: 'okur' },
+  bildirimDene: { is: bildirimDene_, yetki: 'okur' },
+  mesaiYaz: { is: mesaiYaz_, yetki: 'yonetici' },
   dosyaBasla: { is: dosyaBasla_, yetki: 'yazar' },
   dosyaParca: { is: dosyaParca_, yetki: 'yazar' },
   kisiler: { is: kisiler_, yetki: 'yonetici' },
@@ -68,6 +74,11 @@ function denetle() {
   console.log('Giriş kodunuz (' + e + ', 10 dakika geçerli): ' + kod);
   console.log('Kapı sürümü ' + SURUM + '. Yönetici: ' + a.kisiler.filter(function (k) { return k.y === 'yonetici' && !k.p; }).map(function (k) { return k.e; }).join(', '));
   console.log('Bugün kalan e-posta hakkı: ' + MailApp.getRemainingDailyQuota());
+  try {
+    tetikKur_();
+    jeton_('https://fcm.googleapis.com', vapid_());
+    console.log('Bildirimler: tamam, mesai ' + JSON.stringify(mesai_()));
+  } catch (x) { console.log('Bildirimler: ' + x.message); }
   try { kilitli_(kokKlasor_); console.log('Drive: tamam, klasör "' + KLASOR_ADI + '"'); } catch (x) { console.log('Drive: ' + x.message); }
   try { console.log('GitHub: tamam, ' + Object.keys(liste_(a, basGetir_(a).commit)).length + ' proje'); } catch (x) { console.log('GitHub: ' + x.message); }
 }
@@ -75,7 +86,9 @@ function denetle() {
 function doGet() {
   let ek = '';
   try {
-    MailApp.getRemainingDailyQuota(); // e-posta izni verilmemişse kurulumda burada belli olur
+    // Verilmemiş izin kurulumda burada belli olur
+    MailApp.getRemainingDailyQuota();
+    ScriptApp.getProjectTriggers();
     if (!ayar_().github) ek = ' GitHub anahtarı henüz girilmedi.';
   } catch (x) { ek = ' ' + googleHatasi_(x).message; }
   return ContentService.createTextOutput('Dolfin Proje kapısı çalışıyor (sürüm ' + SURUM + ').' + ek);
@@ -170,6 +183,7 @@ function kisiSil_(istek) {
     if (sahipMi) throw hata_('GECERSIZ', 'Kapıyı kuran hesap çıkarılamaz.');
     k.p = true;
     k.k = Date.now();
+    PropertiesService.getScriptProperties().deleteProperty('BILDIRIM:' + k.e);
   });
 }
 
@@ -403,6 +417,7 @@ function yaz_(ayar, ben, gelenler, kucukler) {
       const eskiler = dosyalar_(ayar, degisen.map(function (p) { return [yol_(p), bas.commit]; }));
       const agac = resimler.slice();
       const ozet = [];
+      let isler = [];
       const projeler = degisen.map(function (p, i) {
         const eskiMetin = eskiler[i];
         const eski = eskiMetin ? projeCoz_(eskiMetin) || sonOkunan_(ayar, yol_(p)) : null;
@@ -412,6 +427,7 @@ function yaz_(ayar, ben, gelenler, kucukler) {
         if (metin !== eskiMetin) {
           agac.push({ path: yol_(p), mode: '100644', type: 'blob', content: metin });
           ozet.push(ozet_(yeni, eski));
+          isler = isler.concat(isFarki_(yeni, eski, ben.e));
         }
         return yeni;
       });
@@ -429,6 +445,7 @@ function yaz_(ayar, ben, gelenler, kucukler) {
       const tamam = gh_(ayar, [{ yontem: 'patch', yol: '/git/refs/heads/' + DAL, govde: { sha: commit, force: false }, izin: [409, 422] }])[0];
       if (tamam) {
         basSakla_(commit);
+        sirayaEkle_(isler);
         return { bas: commit, onceki: bas.commit, projeler: projeler };
       }
     }
@@ -781,6 +798,484 @@ function dosyaOku_(istek) {
   if (!uyar_(/^[A-Za-z0-9_-]{10,100}$/, istek.drive) || !(bas >= 0) || !(boy > 0 && boy <= PARCA_EN)) throw hata_('GECERSIZ', 'Geçersiz dosya isteği.');
   const y = driveIste_(DRIVE + 'files/' + istek.drive + '?alt=media', { method: 'get', headers: { Range: 'bytes=' + bas + '-' + (bas + boy - 1) } });
   return { veri: Utilities.base64Encode(y.getContent()) };
+}
+
+/* ── Bildirimler ──
+   Tarayıcının kendi bildirim kanalıyla (Web Push: Chrome'da Google, iPhone'da Apple) gider; ek hizmet, üyelik ve ücret yoktur.
+   Yazısı telefona kadar şifrelidir. Yalnız mesai saatlerinde gönderilir: zamanla() on dakikada bir çalışır, mesai dışında hemen çıkar;
+   o sırada verilen iş sırada bekler. Telefonu kapalı olana mesai bitince artık gitmez (TTL).
+   Özellikler: BILDIRIM:<adres> = { c: cihazlar [{ u: adres, p, a: anahtarlar }], yeni, termin } · MESAI = { bas, son, gunler (0 pazar) } ·
+   SIRA = [[proje, iş, sorumlu, 'y' yeni | 'd' termini değişti, yazan]] · SON_OZET = özetin gittiği gün · GIDEN = "gün|sayı" */
+
+const EKIP = 'ekip-listesi';
+const UYGULAMA = 'https://thevanerr.github.io/DolfinProje/';
+const MESAI = { bas: 8, son: 18, gunler: [1, 2, 3, 4, 5] };
+const CIHAZ_EN = 6; // bir kişinin bildirim alan cihazı
+const GUNLUK_EN = 400; // bir hata döngüye girse de günde bundan çok bildirim çıkmaz
+const OZELLIK_EN = 8500; // bir özellik en çok 9 KB
+const ITME_ADRESI = /^https:\/\/(fcm\.googleapis\.com|[a-z0-9.-]+\.push\.apple\.com|[a-z0-9.-]+\.push\.services\.mozilla\.com|[a-z0-9.-]+\.notify\.windows\.com)\/[\x21-\x7e]{10,900}$/;
+const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+
+const gunYaz_ = function (gun) { return Number(gun.slice(8)) + ' ' + AYLAR[Number(gun.slice(5, 7)) - 1]; };
+const gunEkle_ = function (gun, n) { return new Date(Date.parse(gun + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10); };
+const haftaGunu_ = function (gun) { return new Date(gun + 'T12:00:00Z').getUTCDay(); };
+
+/** Türkiye saatiyle şimdi: { gun, dakika: gece yarısından beri } */
+function simdi_() {
+  const p = Utilities.formatDate(new Date(Date.now()), SAAT_DILIMI, 'yyyy-MM-dd HH:mm').split(' ');
+  return { gun: p[0], dakika: Number(p[1].slice(0, 2)) * 60 + Number(p[1].slice(3, 5)) };
+}
+
+const mesai_ = function () { return JSON.parse(PropertiesService.getScriptProperties().getProperty('MESAI') || 'null') || MESAI; };
+const isGunu_ = function (m, gun) { return m.gunler.indexOf(haftaGunu_(gun)) >= 0; };
+/** Bir sonraki (yon 1) ya da bir önceki (yon -1) iş günü */
+function komsuGun_(m, gun, yon) {
+  let g = gunEkle_(gun, yon);
+  for (let i = 0; i < 7 && !isGunu_(m, g); i++) g = gunEkle_(g, yon);
+  return g;
+}
+
+/** js/cekirdek.js > sade ile aynı sonuç: ad karşılaştırması */
+function sade_(s) {
+  const h = { 'ı': 'i', 'ğ': 'g', 'ü': 'u', 'ş': 's', 'ö': 'o', 'ç': 'c', 'â': 'a', 'î': 'i', 'û': 'u' };
+  return String(s || '').replace(/İ/g, 'i').replace(/I/g, 'ı').toLowerCase().replace(/[ığüşöçâîû]/g, function (x) { return h[x]; }).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+}
+const adListesi_ = function (s) { return typeof s === 'string' ? s.split(',').map(sade_).filter(Boolean) : []; };
+const isMi_ = function (k) { return !k.silindi && k.tur !== 'not' && k.tur !== 'karar' && typeof k.metin === 'string'; };
+
+/** Bu yazışta kime iş verildi, kimin termini değişti: SIRA'nın satırları */
+function isFarki_(yeni, eski, adres) {
+  if (yeni.id === EKIP || yeni.silindi || yeni.bitti) return [];
+  const once = new Map(((eski || {}).kararlar || []).map(function (k) { return [k.id, k]; }));
+  const l = [];
+  (yeni.kararlar || []).forEach(function (k) {
+    if (!isMi_(k) || k.yapildi) return;
+    const o = once.get(k.id);
+    if (!o && Date.now() - Date.parse(k.olusturma) > 7 * 864e5) return; // eski kayıtlar depoya yeniden geliyor
+    const eskiler = o && isMi_(o) ? adListesi_(o.sorumlu) : [];
+    adListesi_(k.sorumlu).forEach(function (ad) {
+      if (eskiler.indexOf(ad) < 0) l.push([yeni.id, k.id, ad, 'y', adres]);
+      else if ((o.termin || '') !== (k.termin || '')) l.push([yeni.id, k.id, ad, 'd', adres]);
+    });
+  });
+  return l;
+}
+
+/** Kilit altında çağrılır. Kayıt bitmiştir: bildirim sırası yazılamazsa eşitleme bozulmasın */
+function sirayaEkle_(l) {
+  if (!l.length) return;
+  try {
+    const depo = PropertiesService.getScriptProperties();
+    const s = JSON.parse(depo.getProperty('SIRA') || '[]').concat(l);
+    while (JSON.stringify(s).length > OZELLIK_EN) s.shift();
+    depo.setProperty('SIRA', JSON.stringify(s));
+  } catch (x) { console.error(x.stack || x); }
+}
+
+/** Ad → giriş adresi. Ekipte seçilmiş hesap önce gelir, yoksa Kişiler'deki aynı ad */
+function hesaplar_(ekip, ayar) {
+  const h = {};
+  ayar.kisiler.forEach(function (k) { if (!k.p) h[sade_(k.a)] = k.e; });
+  ((ekip || {}).uyeler || []).forEach(function (u) { if (!u.silindi && u.hesap && kisiBul_(ayar, u.hesap)) h[sade_(u.ad)] = kisiBul_(ayar, u.hesap).e; });
+  return h;
+}
+
+/** Zamanlayıcının çağırdığı işlev; adı bu yüzden _ ile bitmez */
+function zamanla() {
+  try { zamanla_(); } catch (x) { googleHatasi_(x); if (x.kod) console.error(x.message); } // dışarı kaçan hata için Google her gün e-posta gönderirdi
+}
+
+function zamanla_() {
+  const an = simdi_();
+  const m = mesai_();
+  if (!isGunu_(m, an.gun) || an.dakika < m.bas * 60 || an.dakika >= m.son * 60 - 2) return;
+  const depo = PropertiesService.getScriptProperties();
+  const o = depo.getProperties();
+  const ozetVar = o.SON_OZET !== an.gun;
+  if (!ozetVar && (o.SIRA || '[]') === '[]') return;
+  const ayar = ayar_();
+  const alanlar = {};
+  Object.keys(o).forEach(function (k) {
+    const kisi = k.indexOf('BILDIRIM:') === 0 && kisiBul_(ayar, k.slice(9));
+    const b = kisi && JSON.parse(o[k]);
+    if (b && b.c.length) alanlar[kisi.e] = b;
+  });
+  let projeler = [];
+  if (Object.keys(alanlar).length) {
+    const liste = liste_(ayar, basOku_(ayar));
+    const istenen = Object.keys(liste).filter(function (id) { return ozetVar || id === EKIP || JSON.parse(o.SIRA).some(function (s) { return s[0] === id; }); });
+    for (let i = 0; i < istenen.length; i += 40) projeler = projeler.concat(projeler_({ shalar: istenen.slice(i, i + 40).map(function (id) { return liste[id]; }) }, null, ayar).projeler);
+    projeler = projeler.filter(Boolean);
+  }
+  // Önce işaretlenir, sonra gönderilir: yarıda kalsa da aynı bildirim ikinci kez gitmez
+  const sira = kilitli_(function () {
+    const s = JSON.parse(depo.getProperty('SIRA') || '[]');
+    depo.setProperty('SIRA', '[]');
+    const ilk = ozetVar && depo.getProperty('SON_OZET') !== an.gun;
+    if (ilk) depo.setProperty('SON_OZET', an.gun);
+    return { l: s, ozet: ilk };
+  });
+  const hesap = hesaplar_(projeler.filter(function (p) { return p.id === EKIP; })[0], ayar);
+  const acik = projeler.filter(function (p) { return p.id !== EKIP && !p.silindi && !p.bitti; });
+  const giden = [];
+  Object.keys(alanlar).forEach(function (e) {
+    const b = alanlar[e];
+    const benim = function (k) { return adListesi_(k.sorumlu).some(function (ad) { return hesap[ad] === e; }); };
+    const isler = [];
+    acik.forEach(function (p) { (p.kararlar || []).forEach(function (k) { if (isMi_(k) && !k.yapildi && benim(k)) isler.push({ p: p, k: k }); }); });
+    if (sira.ozet && b.termin !== false) giden.push([e, ozetYaz_(isler, an.gun, m)]);
+    if (b.yeni !== false) giden.push([e, yeniYaz_(isler, sira.l.filter(function (s) { return s[4] !== e && hesap[s[2]] === e; }))]);
+  });
+  gonder_(giden.filter(function (g) { return g[1]; }).map(function (g) { return { e: g[0], cihazlar: alanlar[g[0]].c, ileti: g[1] }; }), (m.son * 60 - an.dakika) * 60);
+}
+
+const kisalt_ = function (s, n) { const t = satir_(s); return t.length > n ? t.slice(0, n - 1).trim() + '…' : t; };
+const isYeri_ = function (x) { return kisalt_(x.p.seriNo + ' ' + x.p.firma, 60); };
+/** b: başlık, m: yazı, a: dokununca açılan adres, t: aynı etiketli eski bildirimin yerine geçer */
+function ileti_(baslik, isler, satir, etiket) {
+  const tek = isler.length === 1;
+  const l = isler.slice(0, 5).map(satir);
+  if (isler.length > 5) l.push('ve ' + (isler.length - 5) + ' iş daha');
+  return { b: baslik, m: l.join('\n'), a: tek ? '#/p/' + isler[0].p.id + '/k/' + isler[0].k.id : '#/benim', t: etiket };
+}
+
+/** Günün tek bildirimi: bugün bitenler, bir iş günü kalanlar ve son iş gününden beri gecikenler; yoksa null */
+function ozetYaz_(isler, gun, m) {
+  const yarin = gunEkle_(gun, 1);
+  const sonraki = komsuGun_(m, gun, 1);
+  const onceki = komsuGun_(m, gun, -1);
+  const sec = function (kosul) { return isler.filter(function (x) { return uyar_(/^\d{4}-\d\d-\d\d$/, x.k.termin) && kosul(x.k.termin); }).sort(function (a, b) { return a.k.termin < b.k.termin ? -1 : 1; }); };
+  const bugun = sec(function (t) { return t === gun; });
+  const yakin = sec(function (t) { return t > gun && t <= sonraki; });
+  const geciken = sec(function (t) { return t < gun && t >= onceki; });
+  const hepsi = bugun.concat(yakin, geciken);
+  if (!hepsi.length) return null;
+  const ne = function (t) { return t === gun ? 'Bugün son gün' : t < gun ? 'Termini geçti' : t === yarin ? 'Yarın son gün' : 'Son gün ' + gunYaz_(t); };
+  if (hepsi.length === 1) return ileti_(ne(hepsi[0].k.termin), hepsi, function (x) { return kisalt_(x.k.metin, 160) + '\n' + isYeri_(x); }, 'ozet');
+  const baslik = [bugun.length && 'bugün ' + bugun.length, yakin.length && (yakin[yakin.length - 1].k.termin === yarin ? 'yarın ' : 'yaklaşan ') + yakin.length, geciken.length && 'geciken ' + geciken.length].filter(Boolean).join(', ');
+  return ileti_('İşleriniz: ' + baslik, hepsi, function (x) { return ne(x.k.termin) + ': ' + kisalt_(x.k.metin, 70); }, 'ozet');
+}
+
+/** Sıradaki işler; o arada silinen, biten ya da başkasına verilen iş atlanır */
+function yeniYaz_(isler, sira) {
+  const ne = {};
+  sira.forEach(function (s) { const a = s[0] + '/' + s[1]; if (ne[a] !== 'y') ne[a] = s[3]; });
+  const l = isler.filter(function (x) { return ne[x.p.id + '/' + x.k.id]; });
+  if (!l.length) return null;
+  const yeni = l.filter(function (x) { return ne[x.p.id + '/' + x.k.id] === 'y'; }).length;
+  const termin = function (x) { return uyar_(/^\d{4}-\d\d-\d\d$/, x.k.termin) ? 'Son gün ' + gunYaz_(x.k.termin) : 'Termin yok'; };
+  if (l.length === 1) return ileti_(yeni ? 'Size bir iş verildi' : 'İşinizin termini değişti', l, function (x) { return kisalt_(x.k.metin, 160) + '\n' + termin(x) + ' · ' + isYeri_(x); });
+  return ileti_([yeni && yeni + ' yeni işiniz var', l.length - yeni && (l.length - yeni) + ' işin termini değişti'].filter(Boolean).join(', '), l, function (x) { return kisalt_(x.k.metin, 70) + ' (' + termin(x) + ')'; });
+}
+
+/** gidenler: [{ e, cihazlar, ileti }]. Artık olmayan cihazın kaydı silinir. Yeniden denenmez. @returns ulaşan sayısı */
+function gonder_(gidenler, omurSn) {
+  const depo = PropertiesService.getScriptProperties();
+  const gun = simdi_().gun;
+  let l = [];
+  gidenler.forEach(function (g) { g.cihazlar.forEach(function (c) { l.push({ e: g.e, c: c, ileti: g.ileti }); }); });
+  if (!l.length) return 0;
+  kilitli_(function () {
+    const s = String(depo.getProperty('GIDEN') || '').split('|');
+    const once = s[0] === gun ? Number(s[1]) || 0 : 0;
+    l = l.slice(0, Math.max(0, GUNLUK_EN - once));
+    depo.setProperty('GIDEN', gun + '|' + (once + l.length));
+  });
+  const v = vapid_();
+  const jetonlar = {};
+  const olen = [];
+  let ulasan = 0;
+  for (let i = 0; i < l.length; i += 20) {
+    const grup = l.slice(i, i + 20);
+    let yanitlar = [];
+    try {
+      yanitlar = UrlFetchApp.fetchAll(grup.map(function (x) {
+        const kok = /^https:\/\/[^\/]+/.exec(x.c.u)[0];
+        jetonlar[kok] = jetonlar[kok] || jeton_(kok, v);
+        const basliklar = { Authorization: 'vapid t=' + jetonlar[kok] + ', k=' + v.p, TTL: String(Math.max(60, Math.round(omurSn))), Urgency: 'high', 'Content-Encoding': 'aes128gcm' };
+        if (x.ileti.t) basliklar.Topic = x.ileti.t; // telefon kapalıyken biriken eski özetin yerine geçer
+        return { url: x.c.u, method: 'post', headers: basliklar, contentType: 'application/octet-stream', payload: sifrele_(JSON.stringify(x.ileti), x.c), muteHttpExceptions: true, timeoutSeconds: 30 };
+      }));
+    } catch (x) { googleHatasi_(x, 'Bildirim gönderilemedi.'); }
+    yanitlar.forEach(function (y, n) {
+      const kod = y.getResponseCode();
+      if (kod >= 200 && kod < 300) ulasan++;
+      else if (kod === 404 || kod === 410) olen.push(grup[n].c.u);
+      else console.error('Bildirim ' + kod + ': ' + y.getContentText().slice(0, 200));
+    });
+  }
+  if (olen.length) kilitli_(function () { cihazSil_(olen); });
+  return ulasan;
+}
+
+/** Kilit altında çağrılır */
+function cihazSil_(adresler) {
+  const depo = PropertiesService.getScriptProperties();
+  const o = depo.getProperties();
+  Object.keys(o).filter(function (k) { return k.indexOf('BILDIRIM:') === 0; }).forEach(function (k) {
+    const b = JSON.parse(o[k]);
+    const kalan = b.c.filter(function (c) { return adresler.indexOf(c.u) < 0; });
+    if (kalan.length !== b.c.length) { b.c = kalan; depo.setProperty(k, JSON.stringify(b)); }
+  });
+}
+
+/** Yanıt { anahtar: abonelik anahtarı, tercih: { yeni, termin }, mesai, cihazlar: { adres: sayı } (yalnız yöneticiye) } */
+function bildirimDurumu_(istek, ben) {
+  const o = PropertiesService.getScriptProperties().getProperties();
+  const b = JSON.parse(o['BILDIRIM:' + ben.e] || '{}');
+  const s = { anahtar: vapid_().p, tercih: { yeni: b.yeni !== false, termin: b.termin !== false }, mesai: mesai_() };
+  if (ben.y === 'yonetici') {
+    s.cihazlar = {};
+    Object.keys(o).forEach(function (k) { if (k.indexOf('BILDIRIM:') === 0) s.cihazlar[k.slice(9)] = JSON.parse(o[k]).c.length; });
+  }
+  return s;
+}
+
+/** İstek { ekle: tarayıcının aboneliği, sil: bildirim adresi, tercih: { yeni, termin } }; hepsi isteğe bağlı */
+function bildirimYaz_(istek, ben) {
+  let c = null;
+  if (istek.ekle) {
+    const k = istek.ekle.keys || {};
+    if (!uyar_(ITME_ADRESI, istek.ekle.endpoint) || !uyar_(/^[\w-]{86,88}=?$/, k.p256dh) || !uyar_(/^[\w-]{22}(==)?$/, k.auth)) throw hata_('GECERSIZ', 'Bu tarayıcının bildirim adresi tanınmadı.');
+    nokta_(cozUrl_(k.p256dh));
+    c = { u: istek.ekle.endpoint, p: k.p256dh, a: k.auth };
+  }
+  if (c) tetikKur_();
+  kilitli_(function () {
+    const depo = PropertiesService.getScriptProperties();
+    cihazSil_([c && c.u, istek.sil].filter(Boolean)); // aynı cihaza başkası girdiyse eskisinin bildirimi gelmesin
+    const b = JSON.parse(depo.getProperty('BILDIRIM:' + ben.e) || '{"c":[]}');
+    if (c) b.c.push(c);
+    ['yeni', 'termin'].forEach(function (t) { if (istek.tercih && typeof istek.tercih[t] === 'boolean') b[t] = istek.tercih[t]; });
+    while (b.c.length > CIHAZ_EN || JSON.stringify(b).length > OZELLIK_EN) b.c.shift();
+    depo.setProperty('BILDIRIM:' + ben.e, JSON.stringify(b));
+  });
+  return bildirimDurumu_(null, ben);
+}
+
+/** Kişinin kendi istediği deneme: mesaiye bakmaz */
+function bildirimDene_(istek, ben) {
+  const b = JSON.parse(PropertiesService.getScriptProperties().getProperty('BILDIRIM:' + ben.e) || '{"c":[]}');
+  const cihazlar = b.c.filter(function (c) { return c.u === istek.adres; });
+  if (!cihazlar.length) throw hata_('GECERSIZ', 'Bu cihazda bildirim açık değil, kapatıp yeniden açın.');
+  if (!gonder_([{ e: ben.e, cihazlar: cihazlar, ileti: { b: 'Bildirimler çalışıyor', m: 'İşleriniz mesai saatlerinde buraya gelecek.', a: '#/benim', t: 'deneme' } }], 600)) throw hata_('GECICI', 'Bildirim gönderilemedi. Kapatıp yeniden açın.');
+  return {};
+}
+
+function mesaiYaz_(istek, ben) {
+  const m = { bas: Number(istek.bas), son: Number(istek.son), gunler: dizi_(istek.gunler, 7).map(Number).filter(function (g, i, l) { return g >= 0 && g <= 6 && g % 1 === 0 && l.indexOf(g) === i; }).sort() };
+  if (!(m.bas >= 0 && m.son <= 24 && m.bas < m.son && m.bas % 1 === 0 && m.son % 1 === 0)) throw hata_('GECERSIZ', 'Mesai bitişi başlangıcından sonra olmalı.');
+  if (!m.gunler.length) throw hata_('GECERSIZ', 'En az bir gün seçin.');
+  PropertiesService.getScriptProperties().setProperty('MESAI', JSON.stringify(m));
+  return bildirimDurumu_(null, ben);
+}
+
+function tetikKur_() {
+  kilitli_(function () {
+    if (!ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'zamanla'; })) ScriptApp.newTrigger('zamanla').timeBased().everyMinutes(10).create();
+  });
+}
+
+/* ── Bildirimin imzası ve şifresi (RFC 8292 VAPID, RFC 8291 aes128gcm) ──
+   Apps Script'te P-256 ve AES hazır gelmez. Bayt dizileri burada 0…255'tir, Google'a verilirken imzalıya çevrilir.
+   test/bildirim.test.js sonuçları Node'un kendi kriptosuyla doğrular ve çözer */
+
+const imzali_ = function (b) { return b.map(function (x) { return (x << 24) >> 24; }); };
+const isaretsiz_ = function (b) { return b.map(function (x) { return x & 255; }); };
+const yaziBayt_ = function (s) { return isaretsiz_(Utilities.newBlob(s).getBytes()); };
+const hmac_ = function (anahtar, veri) { return isaretsiz_(Utilities.computeHmacSha256Signature(imzali_(veri), imzali_(anahtar))); };
+const sha_ = function (veri) { return isaretsiz_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, imzali_(veri))); };
+const url64_ = function (b) { return Utilities.base64EncodeWebSafe(imzali_(b)).replace(/=+$/, ''); };
+function cozUrl_(s) {
+  const t = s.replace(/=+$/, '').replace(/-/g, '+').replace(/_/g, '/');
+  return isaretsiz_(Utilities.base64Decode(t + '==='.slice(0, (4 - (t.length % 4)) % 4)));
+}
+/** 32 rastgele bayt: her getUuid 122 bit taşır */
+const rastgele_ = function () { return sha_(yaziBayt_(Utilities.getUuid() + Utilities.getUuid() + Utilities.getUuid() + Utilities.getUuid())); };
+
+let egri = null;
+function egri_() {
+  if (!egri) {
+    const s = function (x) { return BigInt('0x' + x); };
+    egri = {
+      p: s('ffffffff00000001000000000000000000000000ffffffffffffffffffffffff'), n: s('ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551'),
+      b: s('5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b'),
+      g: [s('6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296'), s('4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5')],
+      s0: BigInt(0), s1: BigInt(1), s2: BigInt(2), s3: BigInt(3), s4: BigInt(4), s8: BigInt(8)
+    };
+  }
+  return egri;
+}
+const sayi_ = function (b) { return BigInt('0x' + b.map(function (x) { return ('0' + x.toString(16)).slice(-2); }).join('')); };
+function sayiBayt_(n) {
+  const h = ('0'.repeat(64) + n.toString(16)).slice(-64);
+  return h.match(/../g).map(function (x) { return parseInt(x, 16); });
+}
+function kalan_(a, m) { const r = a % m; return r < egri_().s0 ? r + m : r; }
+function ters_(a, m) {
+  const e = egri_();
+  let r0 = m, r1 = kalan_(a, m), t0 = e.s0, t1 = e.s1;
+  while (r1 !== e.s0) {
+    const q = r0 / r1;
+    const r2 = r0 - q * r1; r0 = r1; r1 = r2;
+    const t2 = t0 - q * t1; t0 = t1; t1 = t2;
+  }
+  return kalan_(t0, m);
+}
+
+/** k × (x, y); ara adımlar bölmesiz (Jacobian) koordinatta */
+function carp_(k, q) {
+  const e = egri_(), p = e.p;
+  let x = e.s0, y = e.s1, z = e.s0;
+  k.toString(2).split('').forEach(function (bit) {
+    if (z !== e.s0) { // iki katı
+      const d = z * z % p, g = y * y % p, b = x * g % p, a = e.s3 * (x - d) * (x + d) % p;
+      const x3 = kalan_(a * a - e.s8 * b, p);
+      z = kalan_((y + z) * (y + z) - g - d, p);
+      y = kalan_(a * (e.s4 * b - x3) - e.s8 * g * g, p);
+      x = x3;
+    }
+    if (bit !== '1') return;
+    if (z === e.s0) { x = q[0]; y = q[1]; z = e.s1; return; }
+    const zz = z * z % p, h = kalan_(q[0] * zz - x, p), r = kalan_(q[1] * z * zz - y, p); // k < n: toplanan iki nokta aynı ya da ters olmaz
+    const hh = h * h % p, hhh = h * hh % p, v = x * hh % p;
+    const x3 = kalan_(r * r - hhh - e.s2 * v, p);
+    y = kalan_(r * (v - x3) - y * hhh, p);
+    x = x3;
+    z = z * h % p;
+  });
+  const t = ters_(z, p), tt = t * t % p;
+  return [x * tt % p, y * tt * t % p];
+}
+const noktaBayt_ = function (q) { return [4].concat(sayiBayt_(q[0]), sayiBayt_(q[1])); };
+/** 65 baytlık açık anahtar → nokta; eğri üzerinde değilse hata */
+function nokta_(b) {
+  const e = egri_();
+  const x = b.length === 65 && b[0] === 4 ? sayi_(b.slice(1, 33)) : e.p;
+  const y = x < e.p ? sayi_(b.slice(33)) : e.p;
+  if (x >= e.p || y >= e.p || kalan_(y * y - (x * x * x - e.s3 * x + e.b), e.p) !== e.s0) throw hata_('GECERSIZ', 'Bu tarayıcının bildirim anahtarı tanınmadı.');
+  return [x, y];
+}
+function gizliSayi_() {
+  const e = egri_();
+  for (;;) { const d = sayi_(rastgele_()); if (d > e.s0 && d < e.n) return d; }
+}
+
+/** Kapının bildirim kimliği: { d: gizli sayı (16'lık), p: açık anahtar }. Değişirse bütün cihazlar bildirimi yeniden açmalıdır */
+function vapid_() {
+  const depo = PropertiesService.getScriptProperties();
+  const eski = depo.getProperty('VAPID');
+  if (eski) return JSON.parse(eski);
+  return kilitli_(function () {
+    const o = depo.getProperty('VAPID');
+    if (o) return JSON.parse(o);
+    const d = gizliSayi_();
+    const v = { d: d.toString(16), p: url64_(noktaBayt_(carp_(d, egri_().g))) };
+    depo.setProperty('VAPID', JSON.stringify(v));
+    return v;
+  });
+}
+
+/** ES256 imzalı jeton, 12 saat geçerli. sub'da kişinin adresi değil uygulamanın adresi durur */
+function jeton_(kok, v) {
+  const e = egri_();
+  const govde = url64_(yaziBayt_('{"typ":"JWT","alg":"ES256"}')) + '.' + url64_(yaziBayt_(JSON.stringify({ aud: kok, exp: Math.floor(Date.now() / 1000) + 43200, sub: UYGULAMA })));
+  const ozet = sha_(yaziBayt_(govde));
+  const d = BigInt('0x' + v.d);
+  for (let i = 0; ; i++) {
+    const k = sayi_(hmac_(sayiBayt_(d), ozet.concat(rastgele_(), [i & 255])));
+    if (k === e.s0 || k >= e.n) continue;
+    const r = carp_(k, e.g)[0] % e.n;
+    const s = ters_(k, e.n) * (sayi_(ozet) + r * d) % e.n;
+    if (r !== e.s0 && s !== e.s0) return govde + '.' + url64_(sayiBayt_(r).concat(sayiBayt_(s)));
+  }
+}
+
+/** İletiyi yalnız o cihazın açabileceği gövdeye çevirir (imzalı baytlar) */
+function sifrele_(metin, c) {
+  const cihaz = cozUrl_(c.p);
+  const d = gizliSayi_();
+  const benim = noktaBayt_(carp_(d, egri_().g));
+  const ortak = sayiBayt_(carp_(d, nokta_(cihaz))[0]);
+  const ikm = hmac_(hmac_(cozUrl_(c.a), ortak), yaziBayt_('WebPush: info\0').concat(cihaz, benim, [1]));
+  const tuz = rastgele_().slice(0, 16);
+  const prk = hmac_(tuz, ikm);
+  const anahtar = hmac_(prk, yaziBayt_('Content-Encoding: aes128gcm\0').concat([1])).slice(0, 16);
+  const sayac = hmac_(prk, yaziBayt_('Content-Encoding: nonce\0').concat([1])).slice(0, 12);
+  return imzali_(tuz.concat([0, 0, 16, 0, 65], benim, gcm_(anahtar, sayac, yaziBayt_(metin).concat([2]))));
+}
+
+let kutu = null;
+/** AES'in değiştirme tablosu */
+function kutu_() {
+  if (kutu) return kutu;
+  kutu = [];
+  let p = 1, q = 1;
+  do {
+    p = (p ^ (p << 1) ^ (p & 128 ? 0x11b : 0)) & 255;
+    q ^= q << 1; q ^= q << 2; q ^= q << 4; q &= 255;
+    if (q & 128) q ^= 9;
+    const x = q ^ (q << 1 | q >> 7) ^ (q << 2 | q >> 6) ^ (q << 3 | q >> 5) ^ (q << 4 | q >> 4);
+    kutu[p] = (x ^ 0x63) & 255;
+  } while (p !== 1);
+  kutu[0] = 0x63;
+  return kutu;
+}
+function aesAnahtari_(k) {
+  const s = kutu_();
+  const w = k.slice();
+  let c = 1;
+  for (let i = 16; i < 176; i += 4) {
+    let t = w.slice(i - 4, i);
+    if (i % 16 === 0) { t = [s[t[1]] ^ c, s[t[2]], s[t[3]], s[t[0]]]; c = (c << 1) ^ (c & 128 ? 0x11b : 0); }
+    for (let j = 0; j < 4; j++) w.push(w[i - 16 + j] ^ t[j]);
+  }
+  return w;
+}
+function aesBlok_(w, blok) {
+  const s = kutu_();
+  const iki = function (x) { return ((x << 1) ^ (x & 128 ? 0x11b : 0)) & 255; };
+  let d = blok.map(function (x, i) { return x ^ w[i]; });
+  for (let tur = 1; tur <= 10; tur++) {
+    const t = d.map(function (_, i) { return s[d[(i + 4 * (i % 4)) % 16]]; });
+    d = t.map(function (x, i) {
+      if (tur < 10) {
+        const k = i - (i % 4), n = t[k + ((i + 1) % 4)];
+        x = iki(x ^ n) ^ x ^ (t[k] ^ t[k + 1] ^ t[k + 2] ^ t[k + 3]);
+      }
+      return x ^ w[tur * 16 + i];
+    });
+  }
+  return d;
+}
+/** AES-128-GCM, ek veri yok. @returns şifreli baytlar + 16 baytlık doğrulama */
+function gcm_(anahtar, sayac, veri) {
+  const w = aesAnahtari_(anahtar);
+  const akis = function (n) { return aesBlok_(w, sayac.concat([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255])); };
+  const c = [];
+  for (let i = 0; i < veri.length; i += 16) {
+    const a = akis(i / 16 + 2);
+    veri.slice(i, i + 16).forEach(function (x, j) { c.push(x ^ a[j]); });
+  }
+  const h = aesBlok_(w, new Array(16).fill(0));
+  let y = new Array(16).fill(0);
+  const kat = function (blok) {
+    let v = h.slice();
+    const x = y.map(function (a, i) { return a ^ (blok[i] || 0); });
+    const z = new Array(16).fill(0);
+    for (let i = 0; i < 128; i++) {
+      if (x[i >> 3] & (128 >> (i & 7))) for (let j = 0; j < 16; j++) z[j] ^= v[j];
+      const son = v[15] & 1;
+      v = v.map(function (a, j) { return (a >> 1) | (j ? (v[j - 1] & 1) << 7 : 0); });
+      if (son) v[0] ^= 0xe1;
+    }
+    y = z;
+  };
+  for (let i = 0; i < c.length; i += 16) kat(c.slice(i, i + 16));
+  const bit = c.length * 8;
+  kat([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (bit >>> 24) & 255, (bit >>> 16) & 255, (bit >>> 8) & 255, bit & 255]);
+  const e = akis(1);
+  return c.concat(y.map(function (a, i) { return a ^ e[i]; }));
 }
 
 /* ── Yardımcılar ── */

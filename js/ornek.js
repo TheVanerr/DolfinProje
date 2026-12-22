@@ -7,7 +7,7 @@ import { EKIP } from './cekirdek.js';
 export const KISILER = [
   { e: 'yonetici@example.com', a: 'Deniz Yönetici', y: 'yonetici', sahip: true },
   { e: 'ali@example.com', a: 'Ali Yılmaz', y: 'yazar' },
-  { e: 'ayse@example.com', a: 'Ayşe Kaya', y: 'yazar' },
+  { e: 'ayse@example.com', a: 'Ayşe', y: 'yazar' },
   { e: 'izleyen@example.com', a: 'Can İzleyen', y: 'okur' }
 ];
 const [DENIZ, ALI, AYSE] = KISILER.map((k) => k.e);

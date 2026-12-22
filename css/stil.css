@@ -439,12 +439,24 @@ dialog::backdrop { background: rgba(22, 24, 29, 0.55); }
 .onay input { width: 19px; height: 19px; margin: 0; accent-color: var(--ok); }
 .kisiler { flex-shrink: 0; display: grid; gap: 7px; max-height: 36vh; overflow-y: auto; }
 .kisi { display: flex; align-items: center; gap: 4px; padding: 8px 6px 8px 12px; background: var(--panel-2); border-radius: 14px; }
-.kisi > .girdi { flex: 1; margin-left: 8px; border-color: transparent; background: none; font-weight: 600; }
-.kisi > .girdi:focus { background: var(--panel); border-color: var(--dolfin-deep); }
+.kisi .girdi { border-color: transparent; background: none; font-weight: 600; }
+.kisi .girdi.adres { min-height: 34px; padding-top: 2px; padding-bottom: 6px; font-weight: 400; color: var(--text-2); }
+.kisi > div > .girdi { padding-left: 6px; padding-right: 4px; }
+.kisi .girdi:focus { background: var(--panel); border-color: var(--dolfin-deep); }
 .kisi > div { flex: 1; min-width: 0; margin-left: 8px; line-height: 1.4; }
 .kisi .avatar { width: 36px; height: 36px; font-size: 13px; }
 .kisi div span { display: block; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .kisi-form { display: grid; gap: 12px; }
+.bildirim-ayar, .tercihler, .mesai { display: grid; gap: 11px; }
+.mesai { padding-top: 14px; border-top: 1px solid var(--line); }
+.bildirim-durum { display: flex; align-items: center; gap: 9px; padding: 12px 15px; background: var(--panel-2); border-radius: 14px; }
+.bildirim-durum.acik { background: #e0f4e8; }
+.bildirim-durum.acik :is(svg.i, strong) { color: #0f5c33; }
+.mesai .cip { padding: 4px 13px; }
+.mesai .cip > b { padding: 0; }
+.mesai-saat { display: flex; align-items: center; gap: 10px; }
+.mesai-saat .girdi { width: auto; min-width: 104px; }
+.bildirim-kart .ozet-im { grid-row: auto; flex: none; }
 .hata-metni { color: var(--err) !important; }
 .hata-metni:empty { display: none; }
 

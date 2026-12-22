@@ -4,6 +4,7 @@
 import { boyla, bugun, gunAdi, h, simge } from './arac.js';
 import { gunEkle, turu } from './cekirdek.js';
 import { ekip, yazabilir, yonetici } from './baglam.js';
+import { bildirimPenceresi, bildirimVar } from './bildirimler.js';
 import { kararBilgisi, TURLER } from './karar.js';
 import { kisiSecici } from './kisisec.js';
 import { TEST } from './ortam.js';
@@ -117,8 +118,13 @@ const bolumler = () => [
   ['telefon', 'telefon', 'Telefona ve tablete yükleyin', [
     h('p', {}, 'Bir kez yükleyin, sonra ana ekrandaki simgeden açılır.'),
     h('div', { class: 'y-dugme' }, dugme('telefon', 'Karekodu göster', telefondaAc), !kuruluMu() && dugme('indir', 'Bu cihaza yükle', yukle))], null],
+  bildirimVar() && ['bildirim', 'zil', 'İşleriniz telefonunuza bildirilsin', [
+    sira(['Uygulamayı telefona yükleyip ana ekrandan açın (iPhone\'da şart).'], [tus('zil', 'Bildirimleri aç'), ' düğmesine basıp izin verin. Her cihazda bir kez yapılır.'], ['Bildirime dokununca o iş açılır.']),
+    h('div', { class: 'y-dugme' }, dugme('zil', 'Bildirimler', bildirimPenceresi))],
+  () => ornek('Ne zaman gelir?', tablo([['Size iş verilince', 'birkaç dakika içinde'], ['Termine bir gün kala', 'sabah, mesai başlayınca'], ['Son gün', 'o sabah'], ['Termin geçince', 'ertesi iş günü sabahı, bir kez'], ['Mesai dışında', 'gelmez, sonraki iş gününe kalır']]))],
   yonetici() && ['yonetici', 'kisiler', 'Yönetici: kişi ekleyin', [
-    h('p', {}, g('Kişiler'), ' giriş iznidir: buraya Gmail adresi eklenen kişi uygulamaya girebilir. ', g('Toplantı ekibi'), ' ise katılan ve sorumlu seçerken görünen adlardır, giriş izni vermez.'),
+    h('p', {}, g('Toplantı ekibi'), '\'nde adın altına Gmail adresini yazın: o kişi girebilir ve kendi işlerinin bildirimini alır.'),
+    h('p', {}, g('Kişiler'), ' giriş iznidir: buraya Gmail adresi eklenen kişi uygulamaya girebilir. Yetkiyi değiştirmek ve kişiyi çıkarmak da oradan yapılır.'),
     h('div', { class: 'y-dugme' }, dugme('kisi', 'Kişiler', kisilerPenceresi), dugme('kisiler', 'Toplantı ekibi', ekipPenceresi))], null]
 ].filter(Boolean);
 

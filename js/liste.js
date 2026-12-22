@@ -3,6 +3,7 @@
 import { avatar, avatarlar, bugun, gunYaz, h, kisaGun, simge } from './arac.js';
 import { acikIsler, acikMi, ara, alanYaz, fotograflar, gecikti, isGruplari, kapakFotosu, kararlar, sade, sonHareket, sorumlular, toplantiGunleri, turu } from './cekirdek.js';
 import { benimAdim, bildir, depo, ekip, guvenli, ilkEsitleme, oturum, yazabilir } from './baglam.js';
+import { bildirimKarti } from './bildirimler.js';
 import { resimKoy } from './fotolar.js';
 import { kararBilgisi, tik } from './karar.js';
 import { AD } from './ortam.js';
@@ -54,7 +55,7 @@ const BEN_DEGIL = `${AD}_ekipte_yok`;
 function benKimim() {
   const { ben } = oturum;
   const bos = ekip.filter((u) => !u.hesap);
-  if (!ben || !yazabilir() || !bos.length || ekip.some((u) => u.hesap === ben.e) || localStorage.getItem(BEN_DEGIL)) return '';
+  if (!ben || !yazabilir() || !bos.length || ekip.some((u) => u.hesap === ben.e || sade(u.ad) === sade(ben.a)) || localStorage.getItem(BEN_DEGIL)) return '';
   const kart = h('div', { class: 'oneri ben-kimim' }, h('div', {}, h('strong', {}, 'Siz hangisisiniz?'), h('p', {}, 'Bir kez seçin; yazdıklarınızda ve işlerinizde bu ad görünür.')),
     h('div', { class: 'cipler' }, bos.map((u) => h('button', { type: 'button', class: 'cip', onclick: guvenli(async () => {
       await depo.ekipDegistir((e) => alanYaz(e.uyeler.find((x) => x.id === u.id), { hesap: ben.e }));
@@ -66,7 +67,7 @@ function benKimim() {
 
 export function listeSayfasi(kok) {
   const oneri = h('div');
-  const oneriCiz = () => oneri.replaceChildren(benKimim() || yuklemeKarti() || '');
+  const oneriCiz = () => oneri.replaceChildren(benKimim() || yuklemeKarti() || bildirimKarti() || '');
   yuklemeDinle(oneriCiz);
   const kutu = h('div');
   const ozetler = h('div', { class: 'ozetler' });
@@ -131,6 +132,7 @@ function indir(ad, metin) {
 }
 
 let secilen = '';
+export const benimIslerim = () => { secilen = benimAdim(); };
 
 export function acikSayfasi(kok) {
   const sec = h('select', { class: 'girdi', 'aria-label': 'Sorumlu', onchange: () => { secilen = sec.value; guvenli(sayfa.ciz)(); } });
@@ -148,13 +150,14 @@ export function acikSayfasi(kok) {
       const projeler = await depo.projeler();
       if (sayfa.kapandi) return;
       const kisiler = new Map(acikIsler(projeler).flatMap((g) => g.kararlar.flatMap(sorumlular)).map((s) => [sade(s), s]));
-      if (!kisiler.has(sade(secilen))) secilen = '';
+      const sorumlu = kisiler.has(sade(secilen)) ? secilen : '';
       sec.hidden = !kisiler.size;
+      const gercekAd = kisiler.get(sade(sorumlu)) || '';
       const benim = kisiler.get(sade(benimAdim()));
       if (benim) kisiler.delete(sade(benim));
       sec.replaceChildren(h('option', { value: '' }, 'Bütün sorumlular'), benim ? h('option', { value: benim }, 'Benim işlerim') : '', ...[...kisiler.values()].sort((a, b) => a.localeCompare(b, 'tr')).map((s) => h('option', { value: s }, s)));
-      sec.value = secilen;
-      const g = isGruplari(projeler, bugun(), secilen);
+      sec.value = gercekAd;
+      const g = isGruplari(projeler, bugun(), sorumlu);
       gosterilen = [...g.geciken, ...g.yakin, ...g.sonra];
       excel.hidden = !gosterilen.length;
       const toplam = g.geciken.length + g.yakin.length + g.sonra.length;
