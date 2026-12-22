@@ -54,6 +54,7 @@ textarea.girdi { display: block; resize: none; overflow: hidden; line-height: 1.
 /* ── Üst çubuk ── */
 .ust { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 16px; padding: 12px var(--kenar); padding-top: calc(12px + env(safe-area-inset-top)); background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
 .ust::before { content: ''; position: absolute; inset: 0 0 auto; height: 3px; background: var(--dolfin); }
+.ust-logo, .ust-baslik, .durum .avatar { flex: none; }
 .ust-logo { display: flex; }
 .ust-logo img { display: block; height: 42px; width: auto; }
 .ust-baslik { padding-left: 16px; border-left: 1px solid var(--line-2); }
@@ -66,11 +67,12 @@ textarea.girdi { display: block; resize: none; overflow: hidden; line-height: 1.
 #acik-sayi:not(:empty) { min-width: 21px; padding: 0 6px; border-radius: 11px; background: var(--panel-4); color: var(--text); font-size: 12px; font-weight: 700; line-height: 21px; text-align: center; }
 #acik-sayi.gec:not(:empty) { background: var(--dolfin-deep); color: #fff; }
 [data-sayfa="giris"] :is(.nav, .durum) { display: none; }
-.durum { margin-left: auto; display: inline-flex; align-items: center; gap: 9px; min-height: 42px; padding: 5px 7px 5px 14px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 21px; color: var(--text-2); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.durum { margin-left: auto; min-width: 0; display: inline-flex; align-items: center; gap: 9px; min-height: 42px; padding: 5px 7px 5px 14px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 21px; color: var(--text-2); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .durum:hover { background: var(--panel-3); }
 .durum .avatar { background: var(--dolfin-deep); width: 30px; height: 30px; }
+.durum-yazi { overflow: hidden; text-overflow: ellipsis; } /* dar telefonda yazı kısalır, düğme taşmaz */
 .durum-yazi:last-child { padding-right: 7px; }
-.durum::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #9aa0ab; }
+.durum::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: #9aa0ab; }
 .durum.tamam::before { background: #2aa961; }
 .durum.uyari::before { background: var(--warn); }
 .durum.hata::before { background: var(--dolfin); }
@@ -333,7 +335,7 @@ a.karar-metin:hover { text-decoration: underline; text-underline-offset: 3px; te
 body.surukle .foto-bolum { outline: 2px dashed var(--dolfin); outline-offset: 4px; }
 
 /* ── Tutanak ── */
-.t-arac { display: flex; gap: 8px; max-width: 820px; margin: 0 auto 16px; }
+.t-arac { display: flex; flex-wrap: wrap; gap: 8px; max-width: 820px; margin: 0 auto 16px; }
 .tutanak { max-width: 820px; margin: 0 auto; padding: 44px 48px; background: #fff; border-radius: 6px; box-shadow: var(--golge-2); }
 .tutanak header { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; padding-bottom: 14px; border-bottom: 3px solid var(--dolfin); }
 .tutanak header img { height: 54px; }

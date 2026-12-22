@@ -22,8 +22,11 @@ const KONUSMA = `window.SpeechRecognition = window.webkitSpeechRecognition = cla
 };
 window.soyle = (transcript) => { const o = window.dinleyen; const s = [{ transcript, confidence: 0.9 }]; s.isFinal = true; o.onresult({ results: [s], resultIndex: 0 }); o.stop(); };`;
 
-async function gez(ad, boyut) {
-  const t = await tarayici({ ...boyut, once: KONUSMA });
+// En dar telefon, geniş harfli yazı tipi: her cihazın yazı tipi başka, burada sığan yazı orada taşabilir
+const GENIS_YAZI = "{ const s = new CSSStyleSheet(); s.replaceSync('html, h1, h2, h3, .kart-seri, .ozet strong { font-family: Verdana, \"DejaVu Sans\", sans-serif !important; }'); document.adoptedStyleSheets = [s]; }";
+
+async function gez(ad, { once = '', ...boyut }) {
+  const t = await tarayici({ ...boyut, once: KONUSMA + once });
   let sira = 0;
   let yer = 'açılış';
   const bak = async (ne) => {
@@ -138,7 +141,7 @@ async function gez(ad, boyut) {
   }
 }
 
-await Promise.all([gez('bilgisayar', { en: 1360, boy: 900 }), gez('telefon', { en: 390, boy: 844, telefon: true }), gez('tablet', { en: 820, boy: 1180, telefon: true }), gez('tablet-yan', { en: 1180, boy: 820, telefon: true })]);
+await Promise.all([gez('bilgisayar', { en: 1360, boy: 900 }), gez('telefon', { en: 390, boy: 844, telefon: true }), gez('telefon-dar', { en: 360, boy: 740, telefon: true, once: GENIS_YAZI }), gez('tablet', { en: 820, boy: 1180, telefon: true }), gez('tablet-yan', { en: 1180, boy: 820, telefon: true })]);
 s.kapat();
 console.log(sorunlar.length ? `Ekran denetimi: ${sorunlar.length} sorun\n- ${sorunlar.join('\n- ')}` : 'Ekran denetimi: sorun yok');
 console.log(`Görüntüler: ${CIKTI}`);

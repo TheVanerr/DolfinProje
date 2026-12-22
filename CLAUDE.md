@@ -62,4 +62,4 @@
 ## Deneme
 
 `node --test`: `test/sahte-google.js` gerçek `Kod.gs`'i bellekteki taklit Google, GitHub ve Drive üzerinde çalıştırır; `test/depo.test.js` uygulamanın eşitlemesini bu kapıyla dener. Taklit, gerçeğin kurallarını uygular (imzalı baytlar, süreli önbellek, 256 KB parça, yalnız ileri giden dal).
-Ekran değişince tarayıcıda da bakılır: telefon genişliği 390 px, yana taşma olmamalı. Tutanak değişince yazdırma önizlemesine (A4) de bakılır.
+Ekran değişince tarayıcıda da bakılır: telefon genişliği 390 px, yana taşma olmamalı. `ekran.js` 360 px ve geniş yazı tipiyle de gezer (`telefon-dar`): her cihazın yazı tipi başkadır. Tutanak değişince yazdırma önizlemesine (A4) de bakılır.
