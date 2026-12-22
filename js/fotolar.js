@@ -4,6 +4,7 @@ import { boyutYaz, gunOku, h, simge } from './arac.js';
 import { alanYaz, fotograflar, kayitKimligi, simdi } from './cekirdek.js';
 import { bakiciKur, EN_BUYUK, fotoTuru, kucukResim } from './foto.js';
 import { bildir, depo, guvenli, yazabilir } from './baglam.js';
+import { eminMisiniz } from './pencere.js';
 
 /* ── Küçük resimler: yalnız ekrana yaklaşan istenir ── */
 
@@ -43,7 +44,17 @@ export function resimKoy(kutu, pid, foto) {
   else { isler.set(kutu, koy); goz.observe(kutu); }
   return kutu;
 }
-export const fotoKutusu = (pid, f) => resimKoy(h('a', { class: 'foto', href: `#/p/${pid}/f/${f.id}`, 'aria-label': `Fotoğrafı aç: ${f.ad}` }, h('span', {}, f.kucuk ? '' : f.ad)), pid, f);
+const fotoYaz = (pid, id, alanlar) => depo.projeDegistir(pid, (p) => alanYaz(p.fotograflar.find((f) => f.id === id), alanlar));
+/** Sorar, siler, geri alma düğmesi gösterir. once: silmeden hemen önce yapılacak */
+export const fotoSil = guvenli(async (pid, f, once = () => {}) => {
+  if (!await eminMisiniz({ baslik: 'Fotoğraf silinsin mi?', metin: 'Emin misiniz? Fotoğraf projeden ve tutanaktan kalkar.' })) return;
+  await once();
+  await fotoYaz(pid, f.id, { silindi: true });
+  bildir('Fotoğraf silindi', { dugme: 'Geri al', tikla: guvenli(() => fotoYaz(pid, f.id, { silindi: false })), sure: 8000 });
+});
+/** Fotoğrafın köşesindeki silme düğmesi; yazma yetkisi yoksa çizilmez */
+export const fotoSilDugmesi = (pid, f) => yazabilir() && h('button', { type: 'button', class: 'foto-sil', title: 'Fotoğrafı sil', 'aria-label': `Fotoğrafı sil: ${f.ad}`, onclick: () => fotoSil(pid, f) }, simge('sil'));
+export const fotoKutusu = (pid, f) => h('div', { class: 'foto-kutu' }, resimKoy(h('a', { class: 'foto', href: `#/p/${pid}/f/${f.id}`, 'aria-label': `Fotoğrafı aç: ${f.ad}` }, h('span', {}, f.kucuk ? '' : f.ad)), pid, f), fotoSilDugmesi(pid, f));
 
 /** Kayda bağlı olmayan fotoğrafın toplantısı eklendiği gündür */
 export const fotoGunu = (f) => gunOku(new Date(f.olusturma));
@@ -89,21 +100,17 @@ export function fotoDugmeleri(alinca, yazi) {
 
 let bakilan = null; // proje kimliği
 let geriVar = false;
-const fotoYaz = (pid, id, alanlar) => depo.projeDegistir(pid, (p) => alanYaz(p.fotograflar.find((f) => f.id === id), alanlar));
+// Uygulama içinden açıldıysa geri: telefonda geri tuşu fotoğrafa yeniden dönmesin
+const bakiciKapan = () => (geriVar ? history.back() : location.replace(`#/p/${bakilan}`));
 
 const bakici = bakiciKur(document.getElementById('bakici'), {
   yazabilir,
   kucukAdres: (f) => kucukAdres(bakilan, f),
   orijinal: (f, ilerleme) => depo.orijinal(bakilan, f, ilerleme),
-  // Uygulama içinden açıldıysa geri: telefonda geri tuşu fotoğrafa yeniden dönmesin
-  kapat: () => (geriVar ? history.back() : location.replace(`#/p/${bakilan}`)),
+  kapat: bakiciKapan,
   git: (f) => location.replace(`#/p/${bakilan}/f/${f.id}`),
-  sil: guvenli(async (f) => {
-    const pid = bakilan;
-    bakici.kapat();
-    await fotoYaz(pid, f.id, { silindi: true });
-    bildir('Fotoğraf silindi', { dugme: 'Geri al', tikla: guvenli(() => fotoYaz(pid, f.id, { silindi: false })), sure: 8000 });
-  }),
+  // Adres fotoğraftan ayrılınca silinir: yoksa sayfa olmayan fotoğrafı açmaya çalışır
+  sil: (f) => fotoSil(bakilan, f, () => new Promise((tamam) => { addEventListener('hashchange', tamam, { once: true }); bakiciKapan(); })),
   kapakYap: guvenli(async (f) => {
     await depo.projeDegistir(bakilan, (p) => alanYaz(p, { kapak: f.id }));
     bildir('Proje kapağı yapıldı');

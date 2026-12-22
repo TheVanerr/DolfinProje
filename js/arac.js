@@ -29,6 +29,7 @@ const CIZIM = {
   not: 'M4 4h12v9H9l-3.500 3.500V13H4zM7 7.200h6M7 9.800h4', karar: 'M10 2.800l5.800 2.200v4.600c0 3.800-2.400 6.300-5.800 7.600-3.400-1.300-5.800-3.800-5.800-7.600V5zM7.300 9.800l2 2 3.500-3.800',
   mikrofon: 'M10 2.500a2.500 2.500 0 00-2.500 2.500v4.500a2.500 2.500 0 005 0V5A2.500 2.500 0 0010 2.500zM5 9.500a5 5 0 0010 0M10 14.500v3M7.500 17.500h5',
   telefon: 'M6 2.500h8v15H6zM9 15h2', tablo: 'M3.500 4h13v12h-13zM3.500 8h13M3.500 12h13M8 4v12',
+  yardim: 'M10 3a7 7 0 100 14 7 7 0 000-14zM7.900 8.200a2.100 2.100 0 114.200 0c0 1.400-2.100 1.700-2.100 3.100M10 13.600v.01',
   takvim: 'M3.500 5h13v11.500h-13zM3.500 8.500h13M7 3v3.500M13 3v3.500'
 };
 export function simge(ad) {
@@ -58,6 +59,8 @@ export function gunOku(d) {
 }
 export const bugun = () => gunOku(new Date());
 export const gunYaz = (gun) => new Date(`${gun}T12:00`).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' });
+/** Düğmede: "22 Aralık Sal"; yıl yalnız bu yıl değilse */
+export const gunAdi = (gun) => (gun ? new Date(`${gun}T12:00`).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'short', year: gun.slice(0, 4) === bugun().slice(0, 4) ? undefined : 'numeric' }) : '');
 export const kisaGun = (t) => new Date(t.length === 10 ? `${t}T12:00` : t).toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 export const tarihSaat = (t) => new Date(t).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 export const boyutYaz = (b) => (b >= 1e6 ? `${(b / 1e6).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);

@@ -21,7 +21,7 @@ export function ornekKayitlar(simdi = new Date()) {
   const proje = (id, seriNo, firma, model, toplantilar, ek = {}) => {
     const p = { id, seriNo, firma, model, olusturma: an(-60, 0), yazan: DENIZ, kararlar: [], fotograflar: [], toplantilar: [], ...ek };
     for (const [n, katilanlar, satirlar] of toplantilar) {
-      if (katilanlar) p.toplantilar.push({ id: gun(n), katilanlar, olusturma: an(n, 0), yazan: DENIZ });
+      if (katilanlar) p.toplantilar.push({ id: gun(n), saat: n ? '14:30' : null, katilanlar, olusturma: an(n, 0), yazan: DENIZ });
       satirlar.forEach(([tur, metin, x = {}], i) => {
         const kid = `${id}-${-n}-${i}`;
         p.kararlar.push({

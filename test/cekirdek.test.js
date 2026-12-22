@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { acikIsler, alanYaz, ara, birlestir, gecikti, isGruplari, kapakFotosu, kararlar, modelinKararlari, katilanlar, kisiListesi, metneCevir, projeKimligi, sade, sonHareket, sorumlular, toplantiGunleri, toplantiYaz, yeniProje } from '../js/cekirdek.js';
+import { acikIsler, alanYaz, ara, aySayfasi, birlestir, gecikti, isGruplari, kapakFotosu, kararlar, modelinKararlari, katilanlar, kisiListesi, metneCevir, projeKimligi, sade, sonHareket, sorumlular, toplantiGunleri, toplantiSaati, toplantiSil, toplantiYaz, yeniProje } from '../js/cekirdek.js';
 
 const karar = (id, metin, ek) => ({ id, tarih: '2026-01-01', metin, olusturma: '2026-01-01T10:00:00.000Z', ...ek });
 const proje = (ek) => ({ ...yeniProje({ seriNo: '1234567', firma: 'Örnek A', model: 'KBN 1B' }), ...ek });
@@ -35,6 +35,35 @@ test('birleştirme: kayıt düşmez, her alanın yenisi kalır, iki yönde aynı
   assert.equal(metneCevir(s), metneCevir(birlestir(b, a)));
   assert.equal(s.firma, 'ornek-b');
   assert.deepEqual(kararlar(s).map((k) => [k.metin, k.yapildi]), [['düzeltildi', '2026-01-05'], ['B', undefined], ['A', undefined]]);
+});
+
+test('takvim sayfası pazartesiden başlar, altı haftadır', () => {
+  const aralik = aySayfasi('2026-12');
+  assert.deepEqual([aralik.length, aralik[0], aralik[41]], [42, '2026-11-30', '2027-01-10']);
+  assert.equal(aySayfasi('2027-02')[0], '2027-02-01'); // ayın biri pazartesi
+  assert.equal(aySayfasi('2026-11')[0], '2026-10-26'); // ayın biri pazar
+});
+
+test('toplantı silinir: yalnız o günün kayıtları, fotoğrafları, katılanları ve saati; geri alınır', () => {
+  const p = proje({ kararlar: [karar('a', 'A'), karar('b', 'B'), karar('c', 'C', { tarih: '2026-01-08' })],
+    fotograflar: [{ id: 'f1', olusturma: '1', kararId: 'a' }, { id: 'f2', olusturma: '2', kararId: null }, { id: 'f3', olusturma: '3', kararId: 'c' }] });
+  toplantiYaz(p, '2026-01-01', { katilanlar: 'Ali, Veli', saat: '14:30' });
+  alanYaz(p.kararlar[1], { silindi: true }); // önceden silinmiş kayıt geri almada dönmemeli
+  const eski = structuredClone(p);
+  const geri = toplantiSil(p, '2026-01-01');
+  const gorunen = () => [toplantiGunleri(p), kararlar(p).map((k) => k.id), p.fotograflar.filter((f) => !f.silindi).map((f) => f.id), toplantiSaati(p, '2026-01-01'), katilanlar(p, '2026-01-01').length];
+  assert.deepEqual(gorunen(), [['2026-01-08'], ['c'], ['f2', 'f3'], '', 0]);
+  assert.equal(toplantiGunleri(birlestir(eski, p)).length, 1); // başka cihazın eski kopyası geri getirmez
+  geri(p);
+  assert.deepEqual(gorunen(), [['2026-01-08', '2026-01-01'], ['c', 'a'], ['f1', 'f2', 'f3'], '14:30', 2]);
+});
+
+test('yalnız saati seçilen gün de toplantıdır', () => {
+  const p = proje();
+  toplantiYaz(p, '2026-03-01', { saat: '09:00' });
+  assert.deepEqual(toplantiGunleri(p), ['2026-03-01']);
+  toplantiYaz(p, '2026-03-01', { saat: null });
+  assert.deepEqual(toplantiGunleri(p), []);
 });
 
 test('silinen karar eski kopyadan geri gelmez, geri alınırsa gelir', () => {

@@ -1,7 +1,7 @@
 /* Toplantıda yazılan kaydın (not, karar, iş) bütün ekranlarda ortak parçaları: kaydetme, tür, yapıldı işareti, bilgi satırı, paylaşma */
 
 import { avatar, bugun, gunYaz, h, kisaGun, simge } from './arac.js';
-import { alanYaz, gecikti, kararlar, katilanlar, simdi, turu } from './cekirdek.js';
+import { alanYaz, gecikti, kararlar, katilanlar, simdi, toplantiSaati, turu } from './cekirdek.js';
 import { bildir, depo, guvenli, kisiAdi, oturum, yazabilir } from './baglam.js';
 
 export const TURLER = { not: 'Not', karar: 'Karar', is: 'İş' };
@@ -39,6 +39,9 @@ export function kararBilgisi(k, { toplanti = false, yazan = true } = {}) {
   return parcalar.length ? h('div', { class: 'karar-bilgi' }, parcalar) : null;
 }
 
+/** "22 Aralık 2026 Salı, 14:30" */
+export const toplantiZamani = (proje, gun) => [gunYaz(gun), toplantiSaati(proje, gun)].filter(Boolean).join(', ');
+
 /** Tutanağın bölümleri, önem sırasıyla; boş bölüm gelmez */
 export function tutanakBolumleri(proje, gun) {
   const hepsi = kararlar(proje).filter((k) => k.tarih === gun);
@@ -53,7 +56,7 @@ export async function toplantiPaylas(proje, gun) {
     const ek = turu(k) === 'is' ? [k.sorumlu, k.termin && kisaGun(k.termin), k.yapildi && 'yapıldı'].filter(Boolean).join(', ') : '';
     return `${i + 1}. ${k.metin}${ek ? ` (${ek})` : ''}`;
   })]);
-  const text = [`${proje.seriNo} · ${proje.firma} · ${proje.model}`, `Toplantı: ${gunYaz(gun)}`, kisiler.length && `Katılanlar: ${kisiler.join(', ')}`, ...satirlar]
+  const text = [`${proje.seriNo} · ${proje.firma} · ${proje.model}`, `Toplantı: ${toplantiZamani(proje, gun)}`, kisiler.length && `Katılanlar: ${kisiler.join(', ')}`, ...satirlar]
     .filter((s) => typeof s === 'string').join('\n');
   if (navigator.share && matchMedia('(pointer: coarse)').matches) {
     try { await navigator.share({ text }); } catch (e) { if (e.name !== 'AbortError') throw e; }

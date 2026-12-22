@@ -3,7 +3,7 @@
    Proje = { id, seriNo, firma, model, kapak, bitti (tamamlandığı an), olusturma, silindi, kararlar: [], fotograflar: [], toplantilar: [] }
    Karar = { id, tur, tarih (toplantı günü, yyyy-aa-gg), metin, sorumlu, termin, yapildi (an), yapan, olusturma, silindi }
            Toplantıda yazılan her satır budur. tur: 'not' (konuşulan), 'karar', 'is' (yapılacak); sorumlu, termin ve yapildi yalnız işte olur
-   Toplantı = { id (günün kendisi), katilanlar ("Ali, Veli"), olusturma }; katılan yazılınca oluşur. Kimlik gün olduğu için
+   Toplantı = { id (günün kendisi), saat ("14:30"), katilanlar ("Ali, Veli"), olusturma }; katılan ya da saat yazılınca oluşur. Kimlik gün olduğu için
            iki cihaz aynı toplantıyı ayrı ayrı açarsa tek kayıtta birleşir
    Foto  = { id, ad, uzanti, tip, boyut, en, boy, kucuk, kararId, olusturma, silindi, drive, sha256 (Drive'a ulaşınca) }
 
@@ -64,6 +64,21 @@ export function toplantiYaz(proje, gun, alanlar) {
     proje.toplantilar.push(t);
   }
   return alanYaz(t, alanlar);
+}
+
+/** Toplantıyı siler: o günün kayıtları ve onlara eklenmiş fotoğraflar işaretlenir, katılanlar ve saat boşalır.
+    @returns geri(proje): silineni projenin o anki hâline geri koyar */
+export function toplantiSil(proje, gun) {
+  const kayitlar = new Set(proje.kararlar.filter((k) => k.tarih === gun && !k.silindi).map((k) => k.id));
+  const fotolar = new Set(proje.fotograflar.filter((f) => !f.silindi && kayitlar.has(f.kararId)).map((f) => f.id));
+  const { katilanlar: kimler = null, saat = null } = (proje.toplantilar || []).find((t) => t.id === gun) || {};
+  const isaretle = (p, silindi) => {
+    for (const k of p.kararlar) if (kayitlar.has(k.id)) alanYaz(k, { silindi });
+    for (const f of p.fotograflar) if (fotolar.has(f.id)) alanYaz(f, { silindi });
+    if (kimler || saat) toplantiYaz(p, gun, silindi ? { katilanlar: null, saat: null } : { katilanlar: kimler, saat });
+  };
+  isaretle(proje, true);
+  return (p) => isaretle(p, false);
 }
 
 /* ── Birleştirme: kapi/Kod.gs ile aynı kural (test/kapi.test.js ikisini karşılaştırır) ── */
@@ -136,10 +151,16 @@ export const adlar = (metin) => (typeof metin === 'string' ? metin.split(',').ma
 export const sorumlular = (karar) => adlar(karar.sorumlu);
 export const katilanlar = (proje, gun) => adlar(((proje.toplantilar || []).find((t) => t.id === gun) || {}).katilanlar);
 
-/** Toplantı günleri, yenisi üstte: kaydı ya da katılanı olan her gün */
+/** "14:30"; yazılmamışsa '' */
+export const toplantiSaati = (proje, gun) => {
+  const { saat } = (proje.toplantilar || []).find((t) => t.id === gun) || {};
+  return /^\d\d:\d\d$/.test(saat) ? saat : '';
+};
+
+/** Toplantı günleri, yenisi üstte: kaydı, katılanı ya da saati olan her gün */
 export const toplantiGunleri = (proje) => [...new Set([
   ...kararlar(proje).map((k) => k.tarih),
-  ...(proje.toplantilar || []).map((t) => t.id).filter((gun) => katilanlar(proje, gun).length)
+  ...(proje.toplantilar || []).map((t) => t.id).filter((gun) => katilanlar(proje, gun).length || toplantiSaati(proje, gun))
 ])].sort().reverse();
 
 export const sonHareket = (proje) => [proje, ...proje.kararlar, ...proje.fotograflar, ...(proje.toplantilar || [])]
@@ -171,6 +192,20 @@ export function modelinKararlari(projeler, proje) {
     .sort((a, b) => b.kayit.olusturma.localeCompare(a.kayit.olusturma));
 }
 
+/* ── Takvim: günler yazıdır (yyyy-aa-gg), saat dilimine girmez ── */
+
+export function gunEkle(gun, n) {
+  const d = new Date(`${gun}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+/** Ayın takvim sayfası (ay: yyyy-aa): pazartesiden başlayan altı hafta */
+export function aySayfasi(ay) {
+  const ilk = `${ay}-01`;
+  const bas = gunEkle(ilk, -((new Date(`${ilk}T12:00:00Z`).getUTCDay() + 6) % 7));
+  return Array.from({ length: 42 }, (_, i) => gunEkle(bas, i));
+}
+
 export const acikMi = (kayit) => turu(kayit) === 'is' && !kayit.yapildi;
 export const gecikti = (karar, bugun) => !!karar.termin && acikMi(karar) && karar.termin < bugun;
 
@@ -186,9 +221,7 @@ export function acikIsler(projeler, sorumlu = '') {
 
 /** Açık işler aciliyetine göre: { geciken, yakin (bugünden 7 gün sonrasına kadar), sonra (terminsizler dahil) }, her biri [{ proje, kayit }] */
 export function isGruplari(projeler, bugun, sorumlu = '') {
-  const d = new Date(`${bugun}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + 7);
-  const sinir = d.toISOString().slice(0, 10);
+  const sinir = gunEkle(bugun, 7);
   const g = { geciken: [], yakin: [], sonra: [] };
   const hepsi = acikIsler(projeler, sorumlu).flatMap(({ proje, kararlar: l }) => l.map((kayit) => ({ proje, kayit })))
     .sort((a, b) => String(a.kayit.termin || '9').localeCompare(String(b.kayit.termin || '9')));

@@ -61,6 +61,16 @@ async function gez(ad, { once = '', ...boyut }) {
     await ac('#/p/ornek-otomotiv', "document.querySelector('.yaz') && document.querySelector('.foto img')", 'proje');
     await t.tikla('.yuzler .yuz[aria-label="Murat Demir"]');
     await t.olana("document.querySelector('.yuzler .yuz[aria-label=\"Murat Demir\"]').getAttribute('aria-pressed') === 'true' && document.querySelector('.katilan-ozet').textContent === '3 kişi'", 'katılan seçilmedi');
+    // Tarih, ardından saat
+    await t.tikla('.zaman .tarih');
+    await t.olana("document.querySelector('.takvim .gunler [aria-pressed=true]')", 'takvim');
+    await bak('takvim');
+    await t.tikla('.takvim .gunler [aria-current=date]');
+    await t.js("[...document.querySelectorAll('.takvim .saatler button')].find((b) => b.textContent === '14').click()");
+    await t.js("[...document.querySelectorAll('.takvim [aria-label=Dakika] button')].find((b) => b.textContent === '45').click()");
+    await bak('saat');
+    await t.tikla('.takvim .btn.ana');
+    await t.olana("document.querySelector('.zaman .tarih:last-child').textContent === '14:45' && document.querySelector('.toplanti h3').textContent.endsWith(', 14:45')", 'saat kaydedilmedi');
     await t.tikla('.kalan summary');
     await kayit('not', 'Denetim notu');
     await t.tikla('.yaz [data-tur=is]');
@@ -83,11 +93,53 @@ async function gez(ad, { once = '', ...boyut }) {
     await bak('kayit-duzenle');
     await t.js("[...document.querySelectorAll('.yazilan .btn')].find((b) => b.textContent === 'Vazgeç').click()");
     await ac('#/p/ornek-otomotiv/f/f-genel', "!document.querySelector('#bakici').hidden && document.querySelector('.sahne-not').hidden", 'fotograf');
+    // Tam ekrandaki fotoğraf sorularak silinir, geri alınır
+    await t.tikla('#bakici [aria-label="Fotoğrafı sil"]');
+    await t.olana("document.querySelector('dialog[open] .btn.ana')", 'fotoğraf silme sorusu');
+    await bak('fotograf-sil');
+    await t.tikla('dialog[open] .btn.ana');
+    await t.olana("document.querySelector('#bakici').hidden && location.hash === '#/p/ornek-otomotiv' && !document.querySelector('[href$=f-genel]')", 'fotoğraf silinmedi');
+    await t.tikla('#bildirim .btn');
+    await t.olana("document.querySelector('.fotolar [href$=f-genel]')", 'silinen fotoğraf geri gelmedi');
+    // Tutanaktaki fotoğraf
+    const tutanak = await t.js("return [...document.querySelectorAll('.toplanti a.btn')][1].hash");
+    await ac(tutanak, "document.querySelector('.tutanak .t-foto img')", 'tutanak');
+    const fotoSay = "document.querySelectorAll('.tutanak .t-foto').length";
+    const once = await t.js(`return ${fotoSay}`);
+    await t.tikla('.tutanak .foto-sil');
+    await t.tikla('dialog[open] .btn.ana');
+    await t.olana(`${fotoSay} === ${once - 1}`, 'tutanaktaki fotoğraf silinmedi');
+    // Toplantı yalnız cümle birebir yazılınca silinir
+    await ac('#/p/ornek-rulman', "document.querySelector('.toplanti-alt .btn')", 'rulman');
+    await t.tikla('.toplanti-alt .btn');
+    await t.olana("document.querySelector('.cumle strong')", 'silme cümlesi');
+    const cumle = await t.js("return document.querySelector('.cumle strong').textContent");
+    const cumleYaz = async (s) => { await t.js("const g = [...document.querySelectorAll('dialog')].pop().querySelector('.girdi'); g.focus(); g.select();"); await t.yaz(s); return t.js("return [...document.querySelectorAll('dialog')].pop().querySelector('.btn.ana').disabled"); };
+    if (!await cumleYaz(cumle.slice(0, -1)) || !await cumleYaz(cumle.toLocaleUpperCase('tr'))) sorunlar.push(`${ad} › Sil düğmesi eksik cümleyle açıldı`);
+    if (await cumleYaz(cumle)) sorunlar.push(`${ad} › Sil düğmesi doğru cümleyle açılmadı`);
+    await bak('toplanti-sil');
+    await t.tikla('dialog[open] .btn.ana');
+    await t.olana("!document.querySelector('.toplanti') && !document.querySelector('.foto')", 'toplantı silinmedi');
+    await t.tikla('#bildirim .btn');
+    await t.olana("document.querySelectorAll('.toplanti .karar').length === 2 && document.querySelector('.toplanti h3').textContent.endsWith(', 14:30') && document.querySelector('.foto')", 'silinen toplantı geri gelmedi');
+    await ac('#/yardim', "document.querySelectorAll('.y-bolum').length >= 10", 'yardim');
+    await t.js("document.querySelector('.y-yaz textarea').value = 'Yardımda deneme'");
+    await t.tikla('.y-yaz .btn.ana');
+    await t.olana("document.querySelector('.y-satirlar .karar-metin').textContent === 'Yardımda deneme'", 'yardımdaki örnek çalışmadı');
     await ac('#/p/ornek-uzun', "document.querySelector('h1').textContent.startsWith('2600103')", 'uzun-yazilar');
     const gun = await t.js("return document.querySelector('.toplanti a.btn').hash");
     await ac(gun, "document.querySelector('.tutanak section')", 'uzun-tutanak');
     writeFileSync(path.join(CIKTI, `${ad}-tutanak.pdf`), await t.pdf());
     await ac('#/p/ornek-bos', "document.querySelector('.toplanti') === null && document.querySelector('.karar-bolum .bos')", 'bos-proje');
+    // Proje de cümleyle silinir
+    await t.tikla('.proje-bas .duzenle');
+    await t.tikla('dialog[open] .btn.tehlike');
+    await t.olana("document.querySelector('.cumle strong')?.textContent === '2600104 projesini sil'", 'proje silme cümlesi');
+    if (await cumleYaz('2600104 projesini sil')) sorunlar.push(`${ad} › Proje silme düğmesi açılmadı`);
+    await t.js("[...document.querySelectorAll('dialog')].pop().querySelector('.btn.ana').click()");
+    await t.olana("location.hash === '#/' && document.querySelector('.kart') && !document.querySelector('.kart[href$=ornek-bos]')", 'proje silinmedi');
+    await t.tikla('#bildirim .btn');
+    await t.olana("document.querySelector('.kart[href$=ornek-bos]')", 'silinen proje geri gelmedi');
     await ac('#/', "document.querySelector('.sayfa-bas .btn.ana')", 'liste');
     await t.tikla('.sayfa-bas .btn.ana');
     await pencere('yeni-proje');

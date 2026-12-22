@@ -1,10 +1,10 @@
 /* Toplantı tutanağı (#/p/<proje>/t/<gün>): Dolfin başlıklı, yazdırılan ya da PDF olarak kaydedilen sayfa */
 
-import { bugun, gunYaz, h, kisaGun, simge } from './arac.js';
+import { bugun, h, kisaGun, simge } from './arac.js';
 import { fotograflar, gecikti, katilanlar } from './cekirdek.js';
 import { depo, guvenli, ilkEsitleme } from './baglam.js';
-import { fotoGunu, kucukAdres } from './fotolar.js';
-import { toplantiPaylas, tutanakBolumleri } from './karar.js';
+import { fotoGunu, fotoSilDugmesi, kucukAdres } from './fotolar.js';
+import { toplantiPaylas, toplantiZamani, tutanakBolumleri } from './karar.js';
 
 export function tutanakSayfasi(kok, pid, gun) {
   const bekleyen = new Set(); // resimler inmeden yazdırılmasın
@@ -18,7 +18,7 @@ export function tutanakSayfasi(kok, pid, gun) {
     });
     bekleyen.add(is);
     is.finally(() => bekleyen.delete(is));
-    return kutu;
+    return h('div', { class: 'foto-kutu' }, kutu, fotoSilDugmesi(pid, f));
   }
   const resimler = (l) => l.length > 0 && h('div', { class: 't-fotolar' }, l.map(resim));
 
@@ -50,7 +50,7 @@ export function tutanakSayfasi(kok, pid, gun) {
           h('button', { type: 'button', class: 'btn sagda', onclick: guvenli(() => toplantiPaylas(p, gun)) }, simge('paylas'), 'Paylaş'),
           h('button', { type: 'button', class: 'btn ana', onclick: yazdir }, simge('yazdir'), 'Yazdır / PDF')),
         h('article', { class: 'tutanak' },
-          h('header', {}, h('img', { src: 'assets/dolfin.png', alt: 'Dolfin' }), h('div', {}, h('h1', {}, 'Toplantı Tutanağı'), h('p', {}, gunYaz(gun)))),
+          h('header', {}, h('img', { src: 'assets/dolfin.png', alt: 'Dolfin' }), h('div', {}, h('h1', {}, 'Toplantı Tutanağı'), h('p', {}, toplantiZamani(p, gun)))),
           h('dl', {}, [['Seri no', p.seriNo], ['Firma', p.firma], ['Makine modeli', p.model], ['Katılanlar', kisiler.join(', ')]]
             .filter(([, v]) => v).map(([ad, v]) => h('div', {}, h('dt', {}, ad), h('dd', {}, v)))),
           bolumler.map(({ tur, baslik, kayitlar }) => h('section', {}, h('h2', {}, baslik), tur === 'is' ? isler(kayitlar) : h('ol', {}, kayitlar.map((k) => h('li', {}, metin(k)))))),

@@ -1,5 +1,5 @@
 /* Dolfin Proje: yön, durum göstergesi, açılış.
-   Adres: #/ · #/acik · #/yeni (yeni proje) · #/paylas (paylaşılan fotoğraf) · #/p/<proje> · #/p/<proje>/k/<karar> · #/p/<proje>/f/<foto> · #/p/<proje>/t/<gün>
+   Adres: #/ · #/acik · #/yeni (yeni proje) · #/paylas (paylaşılan fotoğraf) · #/yardim · #/p/<proje> · #/p/<proje>/k/<karar> · #/p/<proje>/f/<foto> · #/p/<proje>/t/<gün>
    (telefonun geri tuşu bu yüzden çalışır) */
 
 import { avatar, bugun, h, simge, tarihSaat } from './arac.js';
@@ -14,6 +14,7 @@ import { girisPenceresi, hesapPenceresi, kapiPenceresi, kapiUyarisi, kisilerPenc
 import { projeSayfasi } from './proje.js';
 import { SURUM } from './surum.js';
 import { tutanakSayfasi } from './tutanak.js';
+import { yardimSayfasi } from './yardim.js';
 import { simgeSayisi } from './yukle.js';
 
 /* Toplantıda birkaç kişi birlikte yazar: proje açıkken sık, öteki sayfalarda seyrek bakılır */
@@ -48,14 +49,14 @@ async function yonlendir() {
   const adres = location.hash || '#/';
   const [, pid, tur, kid] = adres.match(/^#\/p\/([a-z0-9-]+)(?:\/([fkt])\/([A-Za-z0-9-]+))?$/) || [];
   if (tur !== 'f') oncekiAdres = adres;
-  const anahtar = tur === 't' ? `${pid}/${kid}` : pid || ({ '#/acik': 'acik', '#/paylas': 'paylas' }[adres] || 'liste');
+  const anahtar = tur === 't' ? `${pid}/${kid}` : pid || ({ '#/acik': 'acik', '#/paylas': 'paylas', '#/yardim': 'yardim' }[adres] || 'liste');
   const yeni = !sayfa || sayfa.anahtar !== anahtar;
   if (yeni) {
     if (sayfa) {
       kaydirma.set(sayfa.anahtar, scrollY);
       sayfa.kapandi = true;
     }
-    sayfa = tur === 't' ? tutanakSayfasi($('sayfa'), pid, kid) : pid ? projeSayfasi($('sayfa'), pid) : anahtar === 'acik' ? acikSayfasi($('sayfa')) : anahtar === 'paylas' ? paylasSayfasi($('sayfa')) : listeSayfasi($('sayfa'));
+    sayfa = tur === 't' ? tutanakSayfasi($('sayfa'), pid, kid) : pid ? projeSayfasi($('sayfa'), pid) : anahtar === 'acik' ? acikSayfasi($('sayfa')) : anahtar === 'paylas' ? paylasSayfasi($('sayfa')) : anahtar === 'yardim' ? yardimSayfasi($('sayfa')) : listeSayfasi($('sayfa'));
     document.body.dataset.sayfa = tur === 't' ? 'tutanak' : pid ? 'proje' : anahtar;
     for (const a of $('nav').querySelectorAll('a')) a.setAttribute('aria-current', a.hash === (pid ? '#/' : adres) ? 'page' : 'false');
   }
@@ -180,7 +181,7 @@ setInterval(surumBak, 60000);
 history.scrollRestoration = 'manual';
 guvenli(async () => {
   if (testModu) document.body.prepend(await testModu.cubuk({ depo, bildir, guvenli, cihaziBosalt }));
-  for (const [i, ad] of ['pano', 'liste', 'kisiler'].entries()) $('nav').children[i].prepend(simge(ad));
+  for (const [i, ad] of ['pano', 'liste', 'kisiler', 'yardim'].entries()) $('nav').children[i].prepend(simge(ad));
   await ekipAl();
   durumCiz(depo.durum());
   await depo.bekleyenSay();

@@ -8,6 +8,7 @@
 - Arama seri no, firma, model, yazılanlar ve sorumluda çalışır (Türkçe harf fark etmez)
 
 **Toplantı**
+- Tarih ve saat dokunulan takvimden seçilir; toplantı olan günler noktalıdır, saat tutanakta ve paylaşımda da yazar
 - Yazılan her satır Not, Karar ya da İş'tir; Enter ile kaydedilir, yazılan taslak sayfa kapansa da kaybolmaz
 - Katılanlar ekip listesinden yüzlere dokunarak seçilir; "Herkes" tek dokunuş, listede olmayan (ör. müşteri) elle yazılır
 - Sesle yazma: Türkçe konuşma yazıya çevrilir, "virgül", "nokta", "yeni satır" ve "kaydet" anlaşılır
@@ -18,6 +19,7 @@
 - Birkaç kişi birlikte yazar, yazılanlar yaklaşık 15 saniyede öbür ekranlara gelir
 - Tutanak: Dolfin başlıklı; kararlar, işler, görüşülenler ve fotoğraflar. Yazdırılır, PDF olarak kaydedilir ya da düz yazı olarak paylaşılır (WhatsApp, e-posta)
 - Kayda sonradan da fotoğraf eklenir; silinen kayıt geri alınabilir
+- Toplantı ve proje yalnız ekrandaki cümle aynen yazılınca silinir, hemen ardından geri alınabilir
 - Kimin yazdığı, kimin düzelttiği, kimin tamamladığı görünür
 
 **Yapılacaklar**
@@ -29,6 +31,7 @@
 - Orijinal dosya hiç değişmeden saklanır: sıkıştırma ve küçültme yok, yerine ulaştığı özetiyle doğrulanır (fotoğraf başına en çok 100 MB)
 - Kamera, galeri, sürükle bırak ya da yapıştırma ile eklenir; Android'de galeriden "Paylaş → Dolfin Proje" ile de
 - Tam ekran, yakınlaştırma, orijinali indirme, proje kapağı seçme
+- Köşesindeki düğmeyle silinir (tutanakta da), önce "Emin misiniz?" diye sorar
 - Bağlantı koparsa yükleme kaldığı yerden sürer
 
 **Erişim**
@@ -38,6 +41,7 @@
 - Yönetici birkaç Gmail adresini bir kerede yapıştırıp ekler
 
 **Çalışma**
+- Yardım sayfası: kısa adımlar ve dokunup denenebilen örnekler
 - Telefona, tablete ve bilgisayara uygulama olarak yüklenir ("Yükle" düğmesi, karekodla telefonda açma), internet yokken de yazılır
 - Toplantı kutusu kullanılırken telefonun ekranı kararmaz; ana ekrandaki simgede geciken iş sayısı görünür (destekleyen cihazda)
 - İki kişi aynı kayda aynı anda dokunursa ikisinin değişikliği de kalır

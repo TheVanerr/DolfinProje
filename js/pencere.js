@@ -23,6 +23,30 @@ export function pencere(icerik) {
 const dugme = (yazi, onclick, sinif = '') => h('button', { type: 'button', class: `btn ${sinif}`, onclick }, yazi);
 const hataSatiri = () => h('p', { class: 'hata-metni', role: 'alert' });
 
+/* ── Silme soruları ── */
+
+/** @returns söz: onaylandı mı */
+const sor = (kur) => new Promise((tamam) => {
+  let evet = false;
+  const d = pencere(kur({ evet: () => { evet = true; d.close(); }, vazgec: () => d.close() }));
+  d.addEventListener('close', () => tamam(evet));
+});
+/** Kolay silinen şeyler için tek soru */
+export const eminMisiniz = ({ baslik, metin, sil = 'Sil' }) => sor(({ evet, vazgec }) => h('div', { class: 'pencere' }, h('h2', {}, baslik), metin && h('p', {}, metin),
+  h('div', { class: 'pencere-alt' }, dugme('Vazgeç', vazgec), dugme([simge('sil'), sil], evet, 'ana'))));
+
+/** Kazara silinmemesi gerekenler: cümle birebir yazılmadan Sil açılmaz. Yapıştırma kapalıdır */
+export const cumleyleSil = ({ baslik, metin, cumle }) => sor(({ evet, vazgec }) => {
+  const duz = (s) => s.replace(/\s+/g, ' ').trim(); // telefon klavyesi sona boşluk koyar
+  const uyar = (e) => { e.preventDefault(); bildir('Cümleyi elle yazın.'); };
+  const silBtn = h('button', { class: 'btn ana', disabled: true }, simge('sil'), 'Sil');
+  const girdi = h('input', { class: 'girdi', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: false, autofocus: true, 'aria-label': 'Onay cümlesi', placeholder: 'Cümleyi buraya yazın',
+    oninput: () => { silBtn.disabled = duz(girdi.value) !== duz(cumle); }, onpaste: uyar, ondrop: uyar });
+  return h('form', { class: 'pencere', onsubmit: (e) => { e.preventDefault(); if (!silBtn.disabled) evet(); } }, h('h2', {}, baslik), h('p', {}, metin),
+    h('div', { class: 'cumle' }, h('span', {}, 'Silmek için şu cümleyi aynen yazın:'), h('strong', {}, cumle)), girdi,
+    h('div', { class: 'pencere-alt' }, dugme('Vazgeç', vazgec), silBtn));
+});
+
 /* ── Proje ── */
 
 export function projePenceresi(proje) {
@@ -52,7 +76,9 @@ export function projePenceresi(proje) {
     d.close();
   });
   const sil = guvenli(async () => {
-    if (!confirm(`${proje.seriNo} ${proje.model} projesi, toplantıları ve fotoğraflarıyla silinsin mi?`)) return;
+    if (!await cumleyleSil({
+      baslik: 'Proje silinsin mi?', metin: `${proje.seriNo} · ${proje.firma} · ${proje.model}. Bütün toplantıları ve fotoğraflarıyla silinir.`, cumle: `${proje.seriNo} projesini sil`
+    })) return;
     const isaretle = (silindi) => depo.projeDegistir(proje.id, (p) => alanYaz(p, { silindi }));
     d.close();
     location.hash = '#/';
@@ -111,6 +137,7 @@ export function hesapPenceresi() {
       yazabilir() && dugme([simge('kisiler'), 'Toplantı ekibi'], () => { d.close(); ekipPenceresi(); }),
       yonetici() && dugme([simge('kisi'), 'Kişiler'], () => { d.close(); kisilerPenceresi(); }),
       !kuruluMu() && dugme([simge('indir'), 'Uygulamayı yükle'], () => { d.close(); yukle(); }),
+      dugme([simge('yardim'), 'Yardım'], () => { d.close(); location.hash = '#/yardim'; }),
       dugme([simge('telefon'), 'Telefonda aç'], () => { d.close(); telefondaAc(); }),
       yonetici() && dugme([simge('karar'), 'Kapı ayarları'], () => { d.close(); kapiPenceresi(); })),
     gelistirme(),

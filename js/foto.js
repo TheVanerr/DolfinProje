@@ -135,7 +135,7 @@ export function bakiciKur(kok, { kucukAdres, orijinal, kapat, git, indir, sil, k
   sahne.addEventListener('pointercancel', birak);
   addEventListener('resize', () => { if (acik) uygula(); });
   addEventListener('keydown', (e) => {
-    if (!acik) return;
+    if (!acik || document.querySelector('dialog[open]')) return;
     if (e.key === 'Escape') kapat();
     else if (e.key === 'ArrowLeft') komsu(-1);
     else if (e.key === 'ArrowRight') komsu(1);

@@ -102,7 +102,7 @@ export function listeSayfasi(kok) {
       if (aranan) kutu.replaceChildren(h('strong', {}, 'Sonuç yok'), `“${aranan}” hiçbir projede ya da toplantıda geçmiyor.`);
       else if (hepsi.length) kutu.replaceChildren(h('strong', {}, 'Devam eden proje yok'), 'Bütün projeler tamamlanmış.');
       else if (ilkEsitleme()) kutu.replaceChildren('Projeler alınıyor…');
-      else kutu.replaceChildren(h('strong', {}, 'Henüz proje yok'), yazabilir() ? 'Yeni proje düğmesine basıp seri no, firma ve makine modelini yazın.' : 'Açılan projeler burada görünür.');
+      else kutu.replaceChildren(h('strong', {}, 'Henüz proje yok'), ...[yazabilir() ? ['Yeni proje düğmesine basıp seri no, firma ve makine modelini yazın.', h('br'), h('a', { class: 'btn', href: '#/yardim' }, simge('yardim'), 'Nasıl kullanılır?')] : 'Açılan projeler burada görünür.'].flat());
     }
   };
   kok.replaceChildren(
