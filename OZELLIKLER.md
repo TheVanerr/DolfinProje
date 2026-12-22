@@ -17,7 +17,7 @@
 - Kimin yazdığı, kimin düzelttiği, kimin tamamladığı görünür
 
 **Yapılacaklar**
-- Süren bütün projelerin açık işleri tek sayfada, terminine göre
+- Süren bütün projelerin açık işleri tek sayfada, üç sütunda: gecikmiş, bu hafta, daha sonra
 - Sorumluya göre süzülür ("Benim işlerim"), geciken kırmızı görünür
 
 **Fotoğraf**
@@ -39,6 +39,7 @@
 - GitHub anahtarının süresi, Drive'da kalan yer ve kapı sorunları yöneticiye bildirilir
 
 **Geliştirme**
+- Kapı tek komutla kurulur ve güncellenir; size yalnız Google'ın izin ekranları kalır
 - Test modu (`?test`): örnek veriyle ya da gerçek kayıtların kopyasıyla, gerçeğe dokunmadan
 - Yeni sürüm yayınlanınca açık ekranlar haber verir
 - "Sorun bildir" sürümü, cihazı ve son hataları kopyalar; proje adı ve adres içermez

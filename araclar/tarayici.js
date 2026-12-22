@@ -53,6 +53,7 @@ export async function tarayici({ en, boy, telefon = false }) {
   for (const a of ['Page', 'Runtime', 'Log']) await g(`${a}.enable`);
   await g('Emulation.setDeviceMetricsOverride', { width: en, height: boy, deviceScaleFactor: 1, mobile: telefon });
   await g('Emulation.setTouchEmulationEnabled', { enabled: telefon });
+  await g('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); // görüntü animasyonun ortasında çekilmesin
 
   const js = async (kod) => {
     const y = await g('Runtime.evaluate', { expression: `(async () => { ${kod} })()`, awaitPromise: true, returnByValue: true });

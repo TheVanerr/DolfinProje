@@ -1,6 +1,6 @@
 /* Pencereler: proje bilgileri, hesap, kişiler, kapı ayarları */
 
-import { h, kisaGun, simge, tarihSaat } from './arac.js';
+import { avatar, h, kisaGun, simge, tarihSaat } from './arac.js';
 import { alanYaz, kisiListesi, simdi, yeniProje } from './cekirdek.js';
 import { bildir, cagir, cihaziBosalt, depo, guvenli, kapili, kisiAdi, oturum, oturumYaz, yazabilir, yonetici } from './baglam.js';
 import { girisFormu } from './giris.js';
@@ -103,7 +103,7 @@ export function hesapPenceresi() {
   });
   const { ben } = oturum;
   const d = pencere(h('div', { class: 'pencere' },
-    h('div', {}, h('h2', {}, ben.a), h('p', {}, `${ben.e} · ${YETKI[ben.y]}`)),
+    h('div', { class: 'ben' }, avatar(ben.a), h('div', {}, h('h2', {}, ben.a), h('p', {}, `${ben.e} · ${YETKI[ben.y]}`))),
     h('p', {}, s.son ? `Son eşitleme: ${tarihSaat(s.son)}.` : 'Henüz eşitlenmedi.', s.bekleyen ? ` Gönderilmeyi bekleyen: ${s.bekleyen}.` : ''),
     s.mesaj && h('p', { class: 'hata-metni' }, s.mesaj),
     yonetici() && h('div', { class: 'satir-dugme' },
@@ -148,7 +148,7 @@ export function kisilerPenceresi() {
     kayitli = kisiler.filter((k) => !k.p).map((k) => k.e);
     oturumYaz({ kisiler: kisiler.map(({ e, a, p }) => ({ e, a, p })) });
     oturumYaz({ ben: { ...oturum.ben, a: kisiAdi(oturum.ben.e) } });
-    liste.replaceChildren(...kisiler.filter((k) => !k.p).map((k) => h('div', { class: 'kisi' },
+    liste.replaceChildren(...kisiler.filter((k) => !k.p).map((k) => h('div', { class: 'kisi' }, avatar(k.a),
       h('div', {}, h('strong', {}, k.a), h('span', {}, `${k.e} · ${YETKI[k.y]}${k.sahip ? ' (kuran)' : ''}`)),
       h('button', { type: 'button', class: 'simge-btn', title: 'Düzenle', 'aria-label': `Düzenle: ${k.a}`, onclick: () => doldur(k) }, simge('kalem')),
       !k.sahip && h('button', { type: 'button', class: 'simge-btn', title: 'Çıkar', 'aria-label': `Çıkar: ${k.a}`, onclick: () => cikar(k) }, simge('sil')))));

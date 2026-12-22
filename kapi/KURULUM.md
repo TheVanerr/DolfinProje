@@ -8,6 +8,34 @@ Kapı, uygulama ile veriler arasında duran Google Apps Script programıdır. Bi
 
 Gereken: bir Gmail hesabı ve `DolfinProje-veri` deposunun sahibi olan GitHub hesabı.
 
+## Kurulum
+
+Bilgisayarda bu deponun klasöründe (Cursor'da **Terminal → Run Task → Dolfin: Kapıyı kur**):
+
+```
+node araclar/kur.js
+```
+
+Betiği açar, kodu gönderir, dağıtır, adresini uygulamaya yazıp yayınlar. Sıra size gelince **SİZDE** yazar ve gereken sayfayı açar:
+
+1. **Google girişi:** fotoğrafların duracağı hesabı seçip izin verin. Tarayıcıda birkaç Google hesabı açıksa sonraki sayfalarda da aynı hesap seçili olmalı.
+2. **Apps Script API** kapalıysa açılan sayfada düğmesini açın.
+3. **Betiğin izinleri:** açılan düzenleyicide **Çalıştır**'a basıp izin verin ([neler isteniyor](#2-dağıtın)). "Google bu uygulamayı doğrulamadı" yazarsa: **Gelişmiş → Dolfin Proje Kapısı'na git**. Betik sizindir, uyarı bu yüzden çıkar.
+4. **Uygulama:** aynı Gmail ile girin. **Kapı ayarları** penceresi kendiliğinden açılır; oradaki bağlantıyla GitHub anahtarını oluşturup yapıştırın.
+5. **Kişiler:** toplantıda yazacakların Gmail adreslerini alt alta yapıştırın, yetkiyi **Yazar** bırakıp **Ekle**'ye basın.
+
+Yarıda kalırsa komutu yeniden çalıştırın, kaldığı yerden sürer. Google oturumu depoda değil, bu bilgisayarda `<kullanıcı klasörü>/.dolfinproje` içinde durur; klasörü silmek kapıyı bozmaz, sonraki güncellemede yeniden giriş istenir.
+
+## Güncelleme
+
+`Kod.gs` değişince yayınlama komutu kapıyı da günceller. Ayrıca güncellemek için aynı komut: `node araclar/kur.js`. Adres aynı kalır.
+
+**Yeni betik projesi açmayın.** Drive izni betiğe bağlıdır: yeni betik, eskisinin yüklediği fotoğrafları göremez.
+
+# Elle kurulum
+
+Yalnız yukarıdaki komut çalışmazsa.
+
 ## 1. Betiği açın
 
 1. Fotoğrafların duracağı Google hesabıyla [script.new](https://script.new) adresini açın. Projeye **Dolfin Proje Kapısı** adını verin.
@@ -38,11 +66,11 @@ Gereken: bir Gmail hesabı ve `DolfinProje-veri` deposunun sahibi olan GitHub he
 3. **Kapı ayarları** penceresi kendiliğinden açılır. Oradaki bağlantıyla GitHub anahtarını oluşturup yapıştırın.
 4. Üstteki **Kişiler**: toplantıda yazacakların Gmail adreslerini alt alta yapıştırın, yetkiyi **Yazar** bırakıp **Ekle**'ye basın. Adınızı kendi satırınızdaki kalemden düzeltebilirsiniz.
 
-## Güncelleme
+## Elle güncelleme
 
-`Kod.gs` değişince: betikteki kodu yenisiyle değiştirin, kaydedin, **Dağıt → Dağıtımları yönet → ✏️ → Sürüm: Yeni sürüm → Dağıt**. Adres aynı kalır.
+Betikteki kodu yenisiyle değiştirin, kaydedin, **Dağıt → Dağıtımları yönet → ✏️ → Sürüm: Yeni sürüm → Dağıt**. Adres aynı kalır.
 
-**Yeni betik projesi açmayın.** Drive izni betiğe bağlıdır: yeni betik, eskisinin yüklediği fotoğrafları göremez.
+# Kurulumdan sonra
 
 ## Yılda bir: GitHub anahtarı
 
@@ -54,7 +82,7 @@ Düzenleyicide üstteki işlev listesinden **denetle**'yi seçip **Çalıştır*
 
 | Belirti | Yapılacak |
 |---|---|
-| Drive API hizmeti açık değil | Düzenleyicide solda **Hizmetler**'in yanındaki **+** → **Drive API** → **Ekle**. Sonra yeni sürüm dağıtın (yukarıda, Güncelleme). |
+| Drive API hizmeti açık değil | Düzenleyicide solda **Hizmetler**'in yanındaki **+** → **Drive API** → **Ekle**. Sonra yeni sürüm dağıtın (yukarıda, Elle güncelleme). |
 | Google izinleri eksik ya da Google Drive izni yok | `appsscript.json` içeriğini yeniden yapıştırıp kaydedin, **denetle**'yi çalıştırıp istenen izinlerin hepsini verin, yeni sürüm dağıtın. |
 | GitHub anahtarının izni yok ya da süresi dolmuş | Uygulamada durum düğmesi → **Kapı ayarları** → yeni anahtar. |
 | Giriş kodu gelmiyor | İstenmeyen (spam) klasörüne bakın. Kişisel Gmail hesabı günde en çok 100 kişiye e-posta gönderir. Kapıyı kuran kişi **denetle**'nin günlüğe yazdığı kodla da girebilir. |

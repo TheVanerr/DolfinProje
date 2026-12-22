@@ -54,6 +54,24 @@ const ISLEMLER = {
 
 /* ── Giriş noktaları ── */
 
+/** Kurulumda ve sorun çıkınca: düzenleyicide Çalıştır'a basın, sonuç yürütme günlüğünde görünür.
+    İlk sırada durur: düzenleyici ilk işlevi seçili açar.
+    Eksik izinleri yeniden sorar. E-posta gelmiyorsa ya da deneme sınırı dolduysa kuran kişi günlükteki kodla girer */
+function denetle() {
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
+  const a = ayar_();
+  const o = CacheService.getScriptCache();
+  const e = kisiBul_(a, sahip_()).e;
+  const kod = rastgeleKod_();
+  sayaclariSil_(e);
+  o.put('kod:' + e, kod, KOD_SN);
+  console.log('Giriş kodunuz (' + e + ', 10 dakika geçerli): ' + kod);
+  console.log('Kapı sürümü ' + SURUM + '. Yönetici: ' + a.kisiler.filter(function (k) { return k.y === 'yonetici' && !k.p; }).map(function (k) { return k.e; }).join(', '));
+  console.log('Bugün kalan e-posta hakkı: ' + MailApp.getRemainingDailyQuota());
+  try { kilitli_(kokKlasor_); console.log('Drive: tamam, klasör "' + KLASOR_ADI + '"'); } catch (x) { console.log('Drive: ' + x.message); }
+  try { console.log('GitHub: tamam, ' + Object.keys(liste_(a, basGetir_(a).commit)).length + ' proje'); } catch (x) { console.log('GitHub: ' + x.message); }
+}
+
 function doGet() {
   let ek = '';
   try {
@@ -82,23 +100,6 @@ function doPost(e) {
     cevap = { tamam: false, kod: h.kod, mesaj: h.message };
   }
   return ContentService.createTextOutput(JSON.stringify(cevap)).setMimeType(ContentService.MimeType.JSON);
-}
-
-/** Yalnız sorun çıkınca: editörde bu işlevi seçip Çalıştır'a basın, sonuç yürütme günlüğünde görünür.
-    Eksik izinleri yeniden sorar. E-posta gelmiyorsa ya da deneme sınırı dolduysa kuran kişi günlükteki kodla girer */
-function denetle() {
-  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
-  const a = ayar_();
-  const o = CacheService.getScriptCache();
-  const e = kisiBul_(a, sahip_()).e;
-  const kod = rastgeleKod_();
-  sayaclariSil_(e);
-  o.put('kod:' + e, kod, KOD_SN);
-  console.log('Giriş kodunuz (' + e + ', 10 dakika geçerli): ' + kod);
-  console.log('Kapı sürümü ' + SURUM + '. Yönetici: ' + a.kisiler.filter(function (k) { return k.y === 'yonetici' && !k.p; }).map(function (k) { return k.e; }).join(', '));
-  console.log('Bugün kalan e-posta hakkı: ' + MailApp.getRemainingDailyQuota());
-  try { kilitli_(kokKlasor_); console.log('Drive: tamam, klasör "' + KLASOR_ADI + '"'); } catch (x) { console.log('Drive: ' + x.message); }
-  try { console.log('GitHub: tamam, ' + Object.keys(liste_(a, basGetir_(a).commit)).length + ' proje'); } catch (x) { console.log('GitHub: ' + x.message); }
 }
 
 /* ── Ayarlar ve kişiler ── */

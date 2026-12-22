@@ -22,6 +22,11 @@ const CIZIM = {
   tik: 'M4.500 10.500l3.800 3.800 7.200-8', paylas: 'M10 12.500V3M6.500 6L10 2.500 13.500 6M4.500 9.500v7h11v-7',
   kisi: 'M10 9.500a3.100 3.100 0 100-6.200 3.100 3.100 0 000 6.200zM3.800 16.800c.6-3.100 3-4.600 6.200-4.600s5.600 1.500 6.200 4.600',
   yazdir: 'M6 7.500V3h8v4.500M6 14H3.500V7.500h13V14H14M6 11.500h8V17H6z',
+  pano: 'M3.500 3.500h5.500v5.500h-5.500zM11 3.500h5.500v5.500H11zM3.500 11h5.500v5.500h-5.500zM11 11h5.500v5.500H11z',
+  liste: 'M3 5.500l1.500 1.500L7 4M3 13l1.500 1.500L7 11.500M10 5.500h7M10 13h7',
+  kisiler: 'M7.500 9.500a2.800 2.800 0 100-5.600 2.800 2.800 0 000 5.600zM2.500 16.500c.4-2.900 2.300-4.300 5-4.300s4.600 1.400 5 4.300M13 4.200a2.700 2.700 0 010 5.100M14.500 12.600c1.700.6 2.700 1.900 3 3.900',
+  saat: 'M10 3a7 7 0 100 14 7 7 0 000-14zM10 6v4.300l2.800 1.700', ara: 'M9 3.500a5.500 5.500 0 100 11 5.500 5.500 0 000-11zM13 13l4 4',
+  not: 'M4 4h12v9H9l-3.500 3.500V13H4zM7 7.200h6M7 9.800h4', karar: 'M10 2.800l5.800 2.200v4.600c0 3.800-2.400 6.300-5.800 7.600-3.400-1.300-5.800-3.800-5.800-7.600V5zM7.300 9.800l2 2 3.500-3.800',
   takvim: 'M3.500 5h13v11.500h-13zM3.500 8.500h13M7 3v3.500M13 3v3.500'
 };
 export function simge(ad) {
@@ -35,6 +40,15 @@ export function simge(ad) {
   s.append(p);
   return s;
 }
+
+/** Adın baş harfleriyle yuvarlak işaret; ad yanında ayrıca yazmıyorsa title'dan okunur */
+export function avatar(ad) {
+  const p = String(ad || '?').replace(/\(.*?\)/g, '').trim().split(/[\s.]+/);
+  const harf = ((p[0] || '?')[0] + (p.length > 1 ? p[p.length - 1][0] || '' : '')).toLocaleUpperCase('tr');
+  return h('span', { class: 'avatar', title: ad, 'aria-hidden': 'true' }, harf);
+}
+/** Üst üste binen avatarlar; fazlası sayıyla */
+export const avatarlar = (adlar, en = 4) => h('span', { class: 'avatarlar', title: adlar.join(', ') }, adlar.slice(0, en).map(avatar), adlar.length > en && h('span', { class: 'avatar fazla' }, `+${adlar.length - en}`));
 
 /** Yerel takvim günü: yyyy-aa-gg */
 export function gunOku(d) {

@@ -3,9 +3,10 @@
    Geri alma:   node araclar/yayinla.js --geri         son yayını geri alır ve yayınlar
    Testler ya da ekran denetimi geçmezse, değişikliklerde anahtar ya da gerçek adres varsa hiçbir şey gönderilmez. */
 
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { kurulu } from './kur.js';
 
 const KOK = path.resolve(import.meta.dirname, '..');
 const CANLI = 'https://thevanerr.github.io/DolfinProje/js/surum.js';
@@ -95,4 +96,7 @@ try { git('commit', '-q', '-m', mesaj); } catch (e) { git('reset', '-q'); dur(`c
 const kapiDegisti = git('diff', '--name-only', 'origin/main', 'HEAD').split('\n').some((d) => d === 'kapi/Kod.gs' || d === 'kapi/appsscript.json');
 try { git('push', '-q', 'origin', 'main'); } catch (e) { dur(`gönderilemedi, kayıt bu bilgisayarda duruyor; aynı komutla yeniden deneyin.\n${e.stderr || e.message}`); }
 console.log((await yayindaMi(surum)) ? `\nYayında: ${surum}\nTest modu: https://thevanerr.github.io/DolfinProje/?test` : '\nGönderildi, ama 5 dakikada yayına çıkmadı. Bakın: https://github.com/TheVanerr/DolfinProje/actions');
-if (kapiDegisti) console.log('\nDİKKAT: kapi/ değişti. Google\'da da yeni sürüm dağıtılmalı: kapi/KURULUM.md, "Güncelleme".');
+if (kapiDegisti && kurulu()) {
+  console.log('\nkapi/ değişti, Google\'daki kapı da güncelleniyor.');
+  process.exitCode = spawnSync(process.execPath, ['araclar/kur.js'], { cwd: KOK, stdio: 'inherit' }).status;
+} else if (kapiDegisti) console.log('\nDİKKAT: kapi/ değişti. Kapı bu bilgisayardan kurulmadıysa Google\'da da yeni sürüm dağıtın: kapi/KURULUM.md, "Elle güncelleme".');

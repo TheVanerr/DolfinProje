@@ -11,7 +11,7 @@ import { tarayici } from './tarayici.js';
 const CIKTI = path.join(KOK, 'ekran');
 rmSync(CIKTI, { recursive: true, force: true });
 mkdirSync(CIKTI);
-const s = await sunucu();
+const s = await sunucu({ kapi: () => ({ doPost: () => '{}' }) }); // test modu bu kapıyı kullanmaz, yalnız giriş ekranı açılsın diye var
 const sorunlar = [];
 
 async function gez(ad, boyut) {
@@ -61,8 +61,8 @@ async function gez(ad, boyut) {
     await ac(gun, "document.querySelector('.tutanak section')", 'uzun-tutanak');
     writeFileSync(path.join(CIKTI, `${ad}-tutanak.pdf`), await t.pdf());
     await ac('#/p/ornek-bos', "document.querySelector('.toplanti') === null && document.querySelector('.karar-bolum .bos')", 'bos-proje');
-    await ac('#/', "document.querySelector('.arac .btn.ana')", 'liste');
-    await t.tikla('.arac .btn.ana');
+    await ac('#/', "document.querySelector('.sayfa-bas .btn.ana')", 'liste');
+    await t.tikla('.sayfa-bas .btn.ana');
     await pencere('yeni-proje');
     await t.tikla('#kisiler');
     await pencere('kisiler', "document.querySelectorAll('.kisi').length >= 4");
@@ -84,6 +84,9 @@ async function gez(ad, boyut) {
     if (await t.js("return !!document.querySelector('.yaz, .duzenle') || !document.querySelector('#kisiler').hidden")) sorunlar.push(`${ad} › yalnız gören kişi yazma ya da Kişiler düğmesini görüyor`);
     await bak('yalniz-goren');
     if (await t.js("return Object.keys(localStorage).some((k) => k.startsWith('dolfinproje_'))")) sorunlar.push(`${ad} › test modu gerçek uygulamanın kayıtlarına yazdı`);
+    await t.git(s.adres);
+    await t.olana("document.querySelector('.giris img')?.naturalWidth && document.querySelector('.giris input')", 'giriş ekranı');
+    await bak('giris');
   } catch (e) {
     sorunlar.push(`${ad} › ${yer} sonrası: ${e.message}`, ...t.hatalar);
     writeFileSync(path.join(CIKTI, `${ad}-HATA.png`), await t.resim().catch(() => Buffer.alloc(0)));

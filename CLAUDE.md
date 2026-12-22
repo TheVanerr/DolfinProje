@@ -4,7 +4,7 @@
 
 - Bu depo HERKESE AÇIKTIR: müşteri verisi, fotoğraf, kişi e-postası, erişim anahtarı eklenmez; örneklerde `ornek-a`, `ali@example.com` gibi uydurma adlar kullanılır. Veri gizli `TheVanerr/DolfinProje-veri` deposunda ve Google Drive'dadır.
 - Kullanıcı kararı: yalnız Git ve Google Drive kullanılır (Cloudflare ya da başka hizmet yok), giriş yalnız tanımlı Gmail iledir, uygulamaya GitHub anahtarı konmaz.
-- Derleme yok, bağımlılık yok: tarayıcı ES modülleri. `main` GitHub Pages'te doğrudan yayınlanır. `kapi/Kod.gs` yayınla birlikte güncellenmez, kullanıcı Google'da yeniden dağıtır; uygulama bir süre eski kapıyla da çalışabilmelidir.
+- Derleme yok, bağımlılık yok: tarayıcı ES modülleri. `main` GitHub Pages'te doğrudan yayınlanır. `kapi/Kod.gs` Google'da çalışır: `araclar/kur.js` dağıtır, yayınlama komutu değişince onu çağırır. Uygulama bir süre eski kapıyla da çalışabilmelidir.
 
 ## Dosyalar
 
@@ -28,13 +28,13 @@
 - Kapı alanların anlamını bilmez: karara ya da projeye yeni alan eklemek kapıyı yeniden dağıtmayı gerektirmez. `yazan`, `degistiren` ve `yapan` alanlarını yalnız kapı yazar.
 - Projeye eklenen her kayıt listesinin kayıtları `id` taşır; kapı onları bundan tanır ve kimliksiz kaydı, geçersiz ya da ileri tarihli damgayı temizler (`temizle_`).
 - Kapıya her istek `js/baglam.js` > `cagir` ile gider: oturumu düşeni ve erişimi kaldırılan cihazı o karşılar.
-- `Kod.gs` ES2019 ile sınırlıdır (`?.`, `??` yok). İç işlevlerin adı `_` ile biter: düzenleyicinin listesinde yalnız giriş noktaları ve `denetle` görünür. `kilitli_` iç içe çağrılmaz.
+- `Kod.gs` ES2019 ile sınırlıdır (`?.`, `??` yok). İç işlevlerin adı `_` ile biter: düzenleyicinin listesinde yalnız giriş noktaları ve `denetle` görünür. `kilitli_` iç içe çağrılmaz. `denetle` dosyadaki ilk işlev kalır: düzenleyici ilk işlevi seçili açar, kurulumda kullanıcı yalnız Çalıştır'a basar.
 - Drive izni `drive.file`'dır: kapı yalnız kendi oluşturduğu dosyaları görür. İzin genişletilirse `dosyaOku_` istenen dosyanın "Dolfin Proje" klasöründe olduğunu da denetlemelidir.
 - Fotoğrafın baytlarına dokunulmaz (tuvalden geçirme, sıkıştırma yok). Giden ve inen dosya SHA-256 ile doğrulanır. Gönderilmemiş dosya cihazdan silinmez.
 - Kullanıcı metni yalnız `textContent` ile yazılır (`h()`); oturum localStorage'da durduğu için `innerHTML` kullanılmaz, dış betik eklenmez (CSP de engeller).
 - Yeni dosya `sw.js` > `DOSYALAR` listesine eklenir (`test/pwa.test.js` denetler).
 - Aynı adreste (`thevanerr.github.io`) başka uygulamalar da var: önbellek `dolfinproje-`, depolama anahtarları `dolfinproje` ile başlar.
-- Görünüm kırmızı beyazdır (kullanıcı kararı; DOCX / BOMX'in koyu temasından ayrıdır): belirteçler `css/stil.css` > `:root`. Kırmızı yalnız marka, seçili olan, asıl düğme ve geciken iş içindir.
+- Görünüm kırmızı beyaz ve kartlıdır (kullanıcı kararı; DOCX / BOMX'in koyu temasından ayrıdır): belirteçler `css/stil.css` > `:root`. Kırmızı yalnız marka, seçili olan, asıl düğme ve geciken iş içindir.
 - Toplantıda yazılan her satır `kararlar` listesindedir, `tur` alanı ayırır: `not`, `karar`, `is`. Türü olmayan eski kayıt iştir (`turu()`); açık ve gecikmiş sayılan yalnız iştir.
 - Toplantının kimliği günün kendisidir (`toplantilar[].id = yyyy-aa-gg`): bir projede günde bir toplantı olur, ayrı cihazlarda açılan aynı gün tek kayıtta birleşir.
 
@@ -46,6 +46,7 @@
 | `node araclar/yayinla.js --denetle` | Testler ve ekran denetimi birlikte, yaklaşık 10 saniye |
 | `node araclar/yayinla.js "ne değişti"` | Denetler, sızıntı arar, sürümü yazar, commit ve push yapar, yayına çıkmasını bekler |
 | `node araclar/yayinla.js --geri` | Son yayını geri alır |
+| `node araclar/kur.js` | Kapıyı Google'da kurar ya da günceller (clasp; oturumu `~/.dolfinproje` içinde). Tarayıcıda izin sayfaları açar, kullanıcı başındayken çalıştırılır |
 
 - Her değişiklikten sonra `--denetle` çalıştırılır ve değişen ekranın `ekran/` içindeki görüntüsüne bakılır.
 - Yayınlama yalnız kullanıcı isteyince yapılır.

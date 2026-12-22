@@ -1,7 +1,7 @@
 /* Program dosyaları cihazda saklanır, bağlantı yokken de açılır. Önce ağ: internet varken hep yeni sürüm gelir.
    Veri (script.google.com) buradan geçmez. Aynı adreste başka Dolfin uygulamaları da var: yalnız kendi önbelleği silinir. */
 const ON_EK = 'dolfinproje-';
-const ONBELLEK = `${ON_EK}v4`;
+const ONBELLEK = `${ON_EK}v5`;
 const AG_BEKLEME = 4000;
 const DOSYALAR = [
   './', 'manifest.webmanifest', 'css/stil.css',

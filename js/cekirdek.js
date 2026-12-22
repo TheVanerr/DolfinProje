@@ -160,6 +160,18 @@ export function acikIsler(projeler, sorumlu = '') {
     .sort((a, b) => sira(a.kararlar[0], b.kararlar[0]));
 }
 
+/** Açık işler aciliyetine göre: { geciken, yakin (bugünden 7 gün sonrasına kadar), sonra (terminsizler dahil) }, her biri [{ proje, kayit }] */
+export function isGruplari(projeler, bugun, sorumlu = '') {
+  const d = new Date(`${bugun}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 7);
+  const sinir = d.toISOString().slice(0, 10);
+  const g = { geciken: [], yakin: [], sonra: [] };
+  const hepsi = acikIsler(projeler, sorumlu).flatMap(({ proje, kararlar: l }) => l.map((kayit) => ({ proje, kayit })))
+    .sort((a, b) => String(a.kayit.termin || '9').localeCompare(String(b.kayit.termin || '9')));
+  for (const x of hepsi) g[gecikti(x.kayit, bugun) ? 'geciken' : x.kayit.termin && x.kayit.termin <= sinir ? 'yakin' : 'sonra'].push(x);
+  return g;
+}
+
 /** Aramadaki her kelime proje bilgisinde ya da kararda (sorumlusu dahil) geçmeli.
     @returns null (uymuyor) ya da { karar } (kelime yalnız kararda bulunduysa o karar) */
 export function ara(proje, sorgu) {

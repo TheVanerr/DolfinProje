@@ -1,6 +1,6 @@
 /* Toplantıda yazılan kaydın (not, karar, iş) bütün ekranlarda ortak parçaları: kaydetme, tür, yapıldı işareti, bilgi satırı, paylaşma */
 
-import { bugun, gunYaz, h, kisaGun, simge } from './arac.js';
+import { avatar, bugun, gunYaz, h, kisaGun, simge } from './arac.js';
 import { alanYaz, gecikti, kararlar, katilanlar, simdi, turu } from './cekirdek.js';
 import { bildir, depo, guvenli, kisiAdi, oturum, yazabilir } from './baglam.js';
 
@@ -23,9 +23,9 @@ export function tik(pid, k, kaybolur = false) {
   }, simge('tik'));
 }
 /** Satırın başı: işte tik kutusu, not ve kararda türün işareti */
-export const satirBasi = (pid, k) => (turu(k) === 'is' ? tik(pid, k) : h('span', { class: `im im-${turu(k)}`, title: TURLER[turu(k)] }));
+export const satirBasi = (pid, k) => (turu(k) === 'is' ? tik(pid, k) : h('span', { class: `im im-${turu(k)}`, title: TURLER[turu(k)] }, simge(turu(k))));
 
-export function kararBilgisi(k, { toplanti = false } = {}) {
+export function kararBilgisi(k, { toplanti = false, yazan = true } = {}) {
   const gec = gecikti(k, bugun());
   const is = turu(k) === 'is';
   const parcalar = [
@@ -34,7 +34,7 @@ export function kararBilgisi(k, { toplanti = false } = {}) {
     is && k.termin && h('span', { class: gec ? 'gec' : '', title: 'Termin' }, simge('takvim'), `${kisaGun(k.termin)}${gec ? ', gecikti' : ''}`),
     is && k.yapildi && h('span', { class: 'yapildi' }, `Yapıldı: ${[kisaGun(k.yapildi), k.yapan && kisiAdi(k.yapan)].filter(Boolean).join(', ')}`),
     toplanti && h('span', {}, `${kisaGun(k.tarih)} toplantısı`),
-    k.yazan && h('span', { title: k.degistiren && k.degistiren !== k.yazan ? `Son düzenleyen: ${kisiAdi(k.degistiren)}` : '' }, `Yazan: ${kisiAdi(k.yazan)}`)
+    yazan && k.yazan && h('span', { class: 'yazan', title: `Yazan: ${kisiAdi(k.yazan)}${k.degistiren && k.degistiren !== k.yazan ? `, son düzenleyen: ${kisiAdi(k.degistiren)}` : ''}` }, avatar(kisiAdi(k.yazan)), kisiAdi(k.yazan))
   ].filter(Boolean);
   return parcalar.length ? h('div', { class: 'karar-bilgi' }, parcalar) : null;
 }

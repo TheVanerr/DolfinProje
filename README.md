@@ -52,7 +52,8 @@ Derleme ve paket yoktur, Node.js yeter. Cursor'da **Terminal → Run Task** (Ctr
 | Denetle (testler ve bütün ekranlar, görüntüler `ekran/` klasöründe) | `node araclar/yayinla.js --denetle` |
 | Yayınla | `node araclar/yayinla.js "ne değişti"` |
 | Son yayını geri al | `node araclar/yayinla.js --geri` |
+| Kapıyı kur ya da güncelle | `node araclar/kur.js` |
 
-Yayınlama, denetim geçmezse ya da değişikliklerde anahtar veya gerçek e-posta adresi varsa durur. Yeni sürüm çıkınca açık ekranlarda **Yeni sürüm hazır** şeridi görünür. `kapi/Kod.gs` değişirse Google'da ayrıca dağıtılır.
+Yayınlama, denetim geçmezse ya da değişikliklerde anahtar veya gerçek e-posta adresi varsa durur. Yeni sürüm çıkınca açık ekranlarda **Yeni sürüm hazır** şeridi görünür. `kapi/Kod.gs` değiştiyse Google'daki kapı da güncellenir.
 
 Sorun olursa: sağ üstteki durum düğmesi → **Sorun bildir**, sürümü ve son hataları kopyalar.

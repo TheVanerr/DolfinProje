@@ -2,7 +2,7 @@
    Adres: #/ · #/acik · #/p/<proje> · #/p/<proje>/k/<karar> · #/p/<proje>/f/<foto> · #/p/<proje>/t/<gün>
    (telefonun geri tuşu bu yüzden çalışır) */
 
-import { bugun, h, tarihSaat } from './arac.js';
+import { avatar, bugun, h, simge, tarihSaat } from './arac.js';
 import { acikIsler, gecikti } from './cekirdek.js';
 import { acilisIletisi, depo, guvenli, ilkEsitleme, bildir, cihaziBosalt, kapili, oturum, testModu, yonetici } from './baglam.js';
 import { bakiciAc, bakiciKapat, resimleriTamamla } from './fotolar.js';
@@ -29,7 +29,7 @@ const kaydirma = new Map();
 function girisSayfasi() {
   document.body.dataset.sayfa = 'giris';
   document.title = 'Giriş · Dolfin Proje';
-  $('sayfa').replaceChildren(h('div', { class: 'giris' }, girisFormu({
+  $('sayfa').replaceChildren(h('div', { class: 'giris' }, h('div', { class: 'giris-ust' }, h('img', { src: 'assets/dolfin.png', alt: '' }), h('p', {}, 'Toplantılar, kararlar ve işler tek yerde.')), girisFormu({
     ileti: acilisIletisi(),
     tamam: guvenli(async () => {
       const esitleme = depo.esitle();
@@ -109,7 +109,7 @@ function durumCiz(s) {
     hata: s.kod === 'GECICI' || s.kod === 'KAPI' ? ['uyari', `Bekliyor${bekleyen}`] : ['hata', `Gönderilemedi${bekleyen}`]
   }[s.durum];
   d.className = `durum ${sinif}`;
-  d.textContent = yazi;
+  d.replaceChildren(h('span', { class: 'durum-yazi' }, yazi), oturum.ben ? avatar(oturum.ben.a) : '');
   d.title = s.mesaj || (s.son ? `Son eşitleme: ${tarihSaat(s.son)}` : 'Hesap ve eşitleme');
   if (s.durum === 'esitleniyor') return; // şerit sonucu bekler, yanıp sönmez
   const uyari = s.durum === 'yerel' ? { yazi: 'Ortak kayıt henüz kurulmadı: kayıtlar yalnız bu cihazda.', dugme: 'Nasıl kurulur?', tikla: () => open(KURULUM, '_blank', 'noopener') }
@@ -170,6 +170,7 @@ setInterval(surumBak, 60000);
 history.scrollRestoration = 'manual';
 guvenli(async () => {
   if (testModu) document.body.prepend(await testModu.cubuk({ depo, bildir, guvenli, cihaziBosalt }));
+  for (const [i, ad] of ['pano', 'liste', 'kisiler'].entries()) $('nav').children[i].prepend(simge(ad));
   durumCiz(depo.durum());
   await depo.bekleyenSay();
   await sayiCiz();

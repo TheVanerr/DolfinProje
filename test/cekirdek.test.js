@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { acikIsler, alanYaz, ara, birlestir, gecikti, kapakFotosu, kararlar, katilanlar, kisiListesi, metneCevir, projeKimligi, sade, sonHareket, sorumlular, toplantiGunleri, toplantiYaz, yeniProje } from '../js/cekirdek.js';
+import { acikIsler, alanYaz, ara, birlestir, gecikti, isGruplari, kapakFotosu, kararlar, katilanlar, kisiListesi, metneCevir, projeKimligi, sade, sonHareket, sorumlular, toplantiGunleri, toplantiYaz, yeniProje } from '../js/cekirdek.js';
 
 const karar = (id, metin, ek) => ({ id, tarih: '2026-01-01', metin, olusturma: '2026-01-01T10:00:00.000Z', ...ek });
 const proje = (ek) => ({ ...yeniProje({ seriNo: '1234567', firma: 'Örnek A', model: 'KBN 1B' }), ...ek });
@@ -130,4 +130,11 @@ test('kişi listesi: birden çok adres, adıyla ya da adsız', () => {
     { ad: 'Ali Yılmaz', eposta: 'ali@example.com' }, { ad: 'Ayse Kaya', eposta: 'ayse.kaya@example.com' },
     { ad: 'Veli Can', eposta: 'veli@example.com' }, { ad: 'bozuk', eposta: '' }]);
   assert.deepEqual(kisiListesi(''), []);
+});
+
+test('iş grupları: dün gecikmiş, 7. gün bu hafta, 8. gün ve terminsiz sonra', () => {
+  const p = proje({ kararlar: [['a', '2026-12-29'], ['b', '2027-01-06'], ['c', '2026-12-30'], ['d', null], ['e', '2027-01-07']].map(([id, termin]) => karar(id, id, { termin, sorumlu: id === 'a' ? 'Ali' : 'Veli' })) });
+  const g = isGruplari([p], '2026-12-30');
+  assert.deepEqual([g.geciken, g.yakin, g.sonra].map((l) => l.map((x) => x.kayit.id)), [['a'], ['c', 'b'], ['e', 'd']]);
+  assert.equal(isGruplari([p], '2026-12-30', 'ali').sonra.length, 0);
 });
