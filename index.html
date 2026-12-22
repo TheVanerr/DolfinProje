@@ -7,7 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
   <title>Dolfin Proje</title>
-  <meta name="theme-color" content="#1b1e25">
+  <meta name="theme-color" content="#d40000">
   <meta name="apple-mobile-web-app-title" content="Dolfin Proje">
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="manifest" href="manifest.webmanifest">
@@ -18,10 +18,11 @@
 <body>
   <header class="ust">
     <a class="ust-logo" href="#/" aria-label="Projeler"><img src="assets/dolfin.png" alt="Dolfin" width="112" height="40"></a>
-    <div class="ust-baslik"><strong>Proje</strong><span>Toplantı kararları ve fotoğraflar</span></div>
-    <nav class="nav" id="nav" aria-label="Sayfalar"><a href="#/">Projeler</a><a href="#/acik">Açık kararlar <span id="acik-sayi"></span></a></nav>
+    <div class="ust-baslik"><strong>Proje</strong><span>Toplantılar, işler, fotoğraflar</span></div>
+    <nav class="nav" id="nav" aria-label="Sayfalar"><a href="#/">Projeler</a><a href="#/acik">Yapılacaklar <span id="acik-sayi"></span></a><button type="button" id="kisiler" hidden>Kişiler</button></nav>
     <button type="button" class="durum" id="durum"></button>
   </header>
+  <button type="button" id="yeni-surum" class="yeni-surum" hidden>Yeni sürüm hazır. <u>Yenile</u></button>
   <div id="serit" class="serit" hidden></div>
   <main id="sayfa"></main>
   <div id="pencereler"></div>

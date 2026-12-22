@@ -15,8 +15,11 @@
 | `js/cekirdek.js` | Veri kuralları, birleştirme, arama (tarayıcıdan bağımsız) |
 | `js/depo.js`, `js/yerel.js` | Yerel kayıt (IndexedDB) ve eşitleme |
 | `js/kapi.js`, `js/baglam.js` | Kapıyla konuşma; oturum, yetki, bildirim |
+| `js/ortam.js` | Kayıtların adı (`AD`) ve test modu; depolama adı başka yerde elle yazılmaz |
+| `js/testmodu.js`, `js/testkapi.js`, `js/ornek.js` | `?test`: test çubuğu, kapının tarayıcıdaki benzeri, örnek veri |
+| `js/gunluk.js`, `js/surum.js` | Hata günlüğü ve sorun raporu; yayındaki sürüm (yayınlama komutu yazar) |
 | `js/app.js` | Adresler (`#/…`), durum göstergesi, açılış |
-| `js/liste.js`, `js/proje.js`, `js/karar.js`, `js/pencere.js`, `js/giris.js`, `js/fotolar.js`, `js/foto.js` | Ekranlar |
+| `js/liste.js`, `js/proje.js`, `js/karar.js`, `js/tutanak.js`, `js/pencere.js`, `js/giris.js`, `js/fotolar.js`, `js/foto.js` | Ekranlar |
 
 ## Kurallar
 
@@ -31,9 +34,26 @@
 - Kullanıcı metni yalnız `textContent` ile yazılır (`h()`); oturum localStorage'da durduğu için `innerHTML` kullanılmaz, dış betik eklenmez (CSP de engeller).
 - Yeni dosya `sw.js` > `DOSYALAR` listesine eklenir (`test/pwa.test.js` denetler).
 - Aynı adreste (`thevanerr.github.io`) başka uygulamalar da var: önbellek `dolfinproje-`, depolama anahtarları `dolfinproje` ile başlar.
-- Görünüm DOCX / BOMX ile aynı belirteçleri kullanır (`css/stil.css` > `:root`).
+- Görünüm kırmızı beyazdır (kullanıcı kararı; DOCX / BOMX'in koyu temasından ayrıdır): belirteçler `css/stil.css` > `:root`. Kırmızı yalnız marka, seçili olan, asıl düğme ve geciken iş içindir.
+- Toplantıda yazılan her satır `kararlar` listesindedir, `tur` alanı ayırır: `not`, `karar`, `is`. Türü olmayan eski kayıt iştir (`turu()`); açık ve gecikmiş sayılan yalnız iştir.
+- Toplantının kimliği günün kendisidir (`toplantilar[].id = yyyy-aa-gg`): bir projede günde bir toplantı olur, ayrı cihazlarda açılan aynı gün tek kayıtta birleşir.
+
+## Çalışma düzeni
+
+| Komut | İş |
+|---|---|
+| `node araclar/sunucu.js --acma` | Yerel sunucu (8370): `/?test` örnek veri, `/` gerçek `Kod.gs` taklit Google üzerinde. Kaydedince sayfa yenilenir |
+| `node araclar/yayinla.js --denetle` | Testler ve ekran denetimi birlikte, yaklaşık 10 saniye |
+| `node araclar/yayinla.js "ne değişti"` | Denetler, sızıntı arar, sürümü yazar, commit ve push yapar, yayına çıkmasını bekler |
+| `node araclar/yayinla.js --geri` | Son yayını geri alır |
+
+- Her değişiklikten sonra `--denetle` çalıştırılır ve değişen ekranın `ekran/` içindeki görüntüsüne bakılır.
+- Yayınlama yalnız kullanıcı isteyince yapılır.
+- Yeni özellik için: örnek kaydı `js/ornek.js`'e, ekranı `araclar/ekran.js`'e, özelliği `OZELLIKLER.md`'ye eklenir.
+- `Kod.gs`'in bir yanıtı değişirse `js/testkapi.js` de değişir; `test/testkapi.test.js` ikisini aynı işlerle karşılaştırır.
+- Taşma `clientWidth` ile ölçülür: telefon öykünmesinde `innerWidth` taşan içerikle birlikte büyür ve taşmayı gizler.
 
 ## Deneme
 
 `node --test`: `test/sahte-google.js` gerçek `Kod.gs`'i bellekteki taklit Google, GitHub ve Drive üzerinde çalıştırır; `test/depo.test.js` uygulamanın eşitlemesini bu kapıyla dener. Taklit, gerçeğin kurallarını uygular (imzalı baytlar, süreli önbellek, 256 KB parça, yalnız ileri giden dal).
-Ekran değişince tarayıcıda da bakılır: telefon genişliği 390 px, yana taşma olmamalı.
+Ekran değişince tarayıcıda da bakılır: telefon genişliği 390 px, yana taşma olmamalı. Tutanak değişince yazdırma önizlemesine (A4) de bakılır.

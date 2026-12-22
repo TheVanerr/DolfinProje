@@ -2,5 +2,13 @@
   "name": "dolfin-proje",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test" }
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node araclar/sunucu.js",
+    "test": "node --test",
+    "ekran": "node araclar/ekran.js",
+    "denetle": "node araclar/yayinla.js --denetle",
+    "yayinla": "node araclar/yayinla.js",
+    "geri-al": "node araclar/yayinla.js --geri"
+  }
 }

@@ -2,8 +2,9 @@
 
 import { h } from './arac.js';
 import { bildir, cagir, oturum, oturumYaz } from './baglam.js';
+import { AD } from './ortam.js';
 
-const BEKLEYEN = 'dolfinproje_giris'; // telefonda koda bakarken program kapanabilir: dönünce kod adımından sürer
+const BEKLEYEN = `${AD}_giris`; // telefonda koda bakarken program kapanabilir: dönünce kod adımından sürer
 const KOD_MS = 10 * 60e3;
 
 const bekleyen = () => {

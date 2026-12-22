@@ -1,6 +1,6 @@
 /* Fotoğrafların ekranlardaki işleri: küçük resim, ekleme, tam ekran bakıcı */
 
-import { boyutYaz, h, simge } from './arac.js';
+import { boyutYaz, gunOku, h, simge } from './arac.js';
 import { alanYaz, fotograflar, kayitKimligi, simdi } from './cekirdek.js';
 import { bakiciKur, EN_BUYUK, fotoTuru, kucukResim } from './foto.js';
 import { bildir, depo, guvenli, yazabilir } from './baglam.js';
@@ -8,7 +8,7 @@ import { bildir, depo, guvenli, yazabilir } from './baglam.js';
 /* ── Küçük resimler: yalnız ekrana yaklaşan istenir ── */
 
 const adresler = new Map();
-function kucukAdres(pid, foto) {
+export function kucukAdres(pid, foto) {
   const anahtar = `${pid}/${foto.id}`;
   if (!foto.kucuk) return Promise.resolve(null);
   if (!adresler.has(anahtar)) {
@@ -44,6 +44,9 @@ export function resimKoy(kutu, pid, foto) {
   return kutu;
 }
 export const fotoKutusu = (pid, f) => resimKoy(h('a', { class: 'foto', href: `#/p/${pid}/f/${f.id}`, 'aria-label': `Fotoğrafı aç: ${f.ad}` }, h('span', {}, f.kucuk ? '' : f.ad)), pid, f);
+
+/** Kayda bağlı olmayan fotoğrafın toplantısı eklendiği gündür */
+export const fotoGunu = (f) => gunOku(new Date(f.olusturma));
 
 /* ── Ekleme ── */
 

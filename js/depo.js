@@ -120,10 +120,10 @@ export function depoKur({
 
   const durumOku = async (ad) => ((await yerel.oku('durum', ad)) || {}).deger || null;
 
-  /** Gönderilen her karar ve fotoğraf yanıtta var mı */
-  const eksiksiz = (yanit, giden) => ['kararlar', 'fotograflar'].every((liste) => {
-    const gelenler = new Set(yanit[liste].map((r) => r.id));
-    return giden[liste].every((r) => gelenler.has(r.id));
+  /** Gönderilen her kayıt yanıtta var mı */
+  const eksiksiz = (yanit, giden) => ['kararlar', 'fotograflar', 'toplantilar'].every((liste) => {
+    const gelenler = new Set((yanit[liste] || []).map((r) => r.id));
+    return (giden[liste] || []).every((r) => gelenler.has(r.id));
   });
 
   /** Yerel kayıt ezilmez, birleştirilir; gönderirken yeniden değiştiyse kirli kalır, sonraki turda gider.

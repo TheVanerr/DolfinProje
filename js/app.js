@@ -1,16 +1,23 @@
 /* Dolfin Proje: yön, durum göstergesi, açılış.
-   Adres: #/ · #/acik · #/p/<proje> · #/p/<proje>/k/<karar> · #/p/<proje>/f/<foto>  (telefonun geri tuşu bu yüzden çalışır) */
+   Adres: #/ · #/acik · #/p/<proje> · #/p/<proje>/k/<karar> · #/p/<proje>/f/<foto> · #/p/<proje>/t/<gün>
+   (telefonun geri tuşu bu yüzden çalışır) */
 
 import { bugun, h, tarihSaat } from './arac.js';
-import { acikKararlar, gecikti } from './cekirdek.js';
-import { acilisIletisi, depo, guvenli, ilkEsitleme, kapili, oturum } from './baglam.js';
+import { acikIsler, gecikti } from './cekirdek.js';
+import { acilisIletisi, depo, guvenli, ilkEsitleme, bildir, cihaziBosalt, kapili, oturum, testModu, yonetici } from './baglam.js';
 import { bakiciAc, bakiciKapat, resimleriTamamla } from './fotolar.js';
 import { girisFormu } from './giris.js';
 import { acikSayfasi, listeSayfasi } from './liste.js';
-import { girisPenceresi, hesapPenceresi, kapiPenceresi, kapiUyarisi } from './pencere.js';
+import { AD, TEST } from './ortam.js';
+import { girisPenceresi, hesapPenceresi, kapiPenceresi, kapiUyarisi, kisilerPenceresi, KURULUM } from './pencere.js';
 import { projeSayfasi } from './proje.js';
+import { SURUM } from './surum.js';
+import { tutanakSayfasi } from './tutanak.js';
 
-const ARALIK_MS = 45000;
+/* Toplantıda birkaç kişi birlikte yazar: proje açıkken sık, öteki sayfalarda seyrek bakılır */
+const ARALIK_MS = 15000;
+const SEYREK = 3;
+const SURUM_MS = 5 * 60000;
 const $ = (id) => document.getElementById(id);
 
 /* ── Yön ── */
@@ -37,18 +44,18 @@ function girisSayfasi() {
 async function yonlendir() {
   if (kapili && !oturum.ben) { girisSayfasi(); return; }
   const adres = location.hash || '#/';
-  const [, pid, tur, kid] = adres.match(/^#\/p\/([a-z0-9-]+)(?:\/([fk])\/([A-Za-z0-9-]+))?$/) || [];
+  const [, pid, tur, kid] = adres.match(/^#\/p\/([a-z0-9-]+)(?:\/([fkt])\/([A-Za-z0-9-]+))?$/) || [];
   if (tur !== 'f') oncekiAdres = adres;
-  const anahtar = pid || (adres === '#/acik' ? 'acik' : 'liste');
+  const anahtar = tur === 't' ? `${pid}/${kid}` : pid || (adres === '#/acik' ? 'acik' : 'liste');
   const yeni = !sayfa || sayfa.anahtar !== anahtar;
   if (yeni) {
     if (sayfa) {
       kaydirma.set(sayfa.anahtar, scrollY);
       sayfa.kapandi = true;
     }
-    sayfa = pid ? projeSayfasi($('sayfa'), pid) : anahtar === 'acik' ? acikSayfasi($('sayfa')) : listeSayfasi($('sayfa'));
-    document.body.dataset.sayfa = pid ? 'proje' : anahtar;
-    for (const a of $('nav').children) a.setAttribute('aria-current', a.hash === (pid ? '#/' : adres) ? 'page' : 'false');
+    sayfa = tur === 't' ? tutanakSayfasi($('sayfa'), pid, kid) : pid ? projeSayfasi($('sayfa'), pid) : anahtar === 'acik' ? acikSayfasi($('sayfa')) : listeSayfasi($('sayfa'));
+    document.body.dataset.sayfa = tur === 't' ? 'tutanak' : pid ? 'proje' : anahtar;
+    for (const a of $('nav').querySelectorAll('a')) a.setAttribute('aria-current', a.hash === (pid ? '#/' : adres) ? 'page' : 'false');
   }
   if (tur === 'k') {
     sayfa.vurgula(kid);
@@ -71,14 +78,14 @@ async function yonlendir() {
 }
 
 async function sayiCiz() {
-  const acik = acikKararlar(await depo.projeler()).flatMap((g) => g.kararlar);
+  const acik = acikIsler(await depo.projeler()).flatMap((g) => g.kararlar);
   $('acik-sayi').textContent = acik.length || '';
   $('acik-sayi').className = acik.some((k) => gecikti(k, bugun())) ? 'gec' : ''; // kırmızı yalnız geciken varken
 }
 
 const tazele = guvenli(async (idler) => {
   await sayiCiz();
-  if (!sayfa || (document.body.dataset.sayfa === 'proje' && !idler.includes(sayfa.anahtar))) return;
+  if (!sayfa || (location.hash.startsWith('#/p/') && !idler.includes(sayfa.anahtar.split('/')[0]))) return;
   await sayfa.ciz();
   document.title = sayfa.baslik;
   if (location.hash.includes('/f/')) await yonlendir();
@@ -87,6 +94,7 @@ const tazele = guvenli(async (idler) => {
 /* ── Durum göstergesi ── */
 
 function durumCiz(s) {
+  $('kisiler').hidden = !yonetici();
   const d = $('durum');
   const bekleyen = s.bekleyen ? ` (${s.bekleyen})` : '';
   // Arka plandaki düzenli yoklama göstergeyi yanıp söndürmesin
@@ -104,7 +112,7 @@ function durumCiz(s) {
   d.textContent = yazi;
   d.title = s.mesaj || (s.son ? `Son eşitleme: ${tarihSaat(s.son)}` : 'Hesap ve eşitleme');
   if (s.durum === 'esitleniyor') return; // şerit sonucu bekler, yanıp sönmez
-  const uyari = s.durum === 'yerel' ? { yazi: 'Ortak kayıt henüz kurulmadı: kayıtlar yalnız bu cihazda.' }
+  const uyari = s.durum === 'yerel' ? { yazi: 'Ortak kayıt henüz kurulmadı: kayıtlar yalnız bu cihazda.', dugme: 'Nasıl kurulur?', tikla: () => open(KURULUM, '_blank', 'noopener') }
     : s.durum === 'giris' && oturum.ben ? { yazi: 'Oturum kapanmış: kayıtlar bu cihazda bekliyor.', dugme: 'Giriş yap', tikla: girisPenceresi }
       : oturum.ben ? kapiUyarisi(s) : null;
   $('serit').hidden = !uyari;
@@ -114,16 +122,18 @@ function durumCiz(s) {
 
 /* ── Açılış ── */
 
-const kanal = 'BroadcastChannel' in window ? new BroadcastChannel('dolfinproje') : null;
+const kanal = 'BroadcastChannel' in window ? new BroadcastChannel(AD) : null;
 depo.veriDinle((idler) => { tazele(idler); if (kanal) kanal.postMessage(idler); });
 if (kanal) kanal.onmessage = (e) => tazele(e.data);
 depo.durumDinle(durumCiz);
 
 $('durum').addEventListener('click', hesapPenceresi);
+$('kisiler').addEventListener('click', kisilerPenceresi);
 addEventListener('hashchange', guvenli(yonlendir));
 addEventListener('online', () => depo.esitle());
 document.addEventListener('visibilitychange', () => depo.esitle()); // gizlenirken gönder, dönünce al
-setInterval(() => { if (!document.hidden) depo.esitle(); }, ARALIK_MS);
+let tur = 0;
+setInterval(() => { tur += 1; if (!document.hidden && (document.body.dataset.sayfa === 'proje' || tur % SEYREK === 0)) depo.esitle(); }, ARALIK_MS);
 
 const dosyaVar = (t) => t && [...t.types].includes('Files');
 addEventListener('dragover', (e) => {
@@ -140,11 +150,26 @@ addEventListener('drop', (e) => {
 });
 addEventListener('paste', (e) => {
   const f = [...e.clipboardData.files];
-  if (f.length && sayfa && sayfa.birak) { e.preventDefault(); sayfa.birak(f); }
+  if (f.length && sayfa && sayfa.yapistir && !document.querySelector('dialog[open]')) { e.preventDefault(); sayfa.yapistir(f); }
 });
+
+/* ── Yeni sürüm: yayınlanınca açık kalmış ekran haber verir, yenilemeye kişi karar verir (yarım yazı kesilmesin) ── */
+
+let sonBakis = Date.now();
+async function surumBak() {
+  if (document.hidden || Date.now() - sonBakis < SURUM_MS) return;
+  sonBakis = Date.now();
+  const metin = await fetch('js/surum.js', { cache: 'no-cache' }).then((y) => (y.ok ? y.text() : '')).catch(() => '');
+  const [, yayinda] = metin.match(/SURUM = '([^']+)'/) || [];
+  $('yeni-surum').hidden = !yayinda || yayinda === SURUM;
+}
+$('yeni-surum').addEventListener('click', () => location.reload());
+document.addEventListener('visibilitychange', surumBak);
+setInterval(surumBak, 60000);
 
 history.scrollRestoration = 'manual';
 guvenli(async () => {
+  if (testModu) document.body.prepend(await testModu.cubuk({ depo, bildir, guvenli, cihaziBosalt }));
   durumCiz(depo.durum());
   await depo.bekleyenSay();
   await sayiCiz();
@@ -154,7 +179,7 @@ guvenli(async () => {
   if (sayfa) await sayfa.ciz();
 })();
 
-localStorage.removeItem('dolfinproje_github'); // ilk sürümün anahtarı
+if (!TEST) localStorage.removeItem('dolfinproje_github'); // ilk sürümün anahtarı
 // Tarayıcı yer açmak için gönderilmemiş fotoğrafları silmesin
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

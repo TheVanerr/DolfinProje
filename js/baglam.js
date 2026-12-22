@@ -2,13 +2,15 @@
 
 import { KAPI } from './ayar.js';
 import { h } from './arac.js';
+import { hataYaz } from './gunluk.js';
 import { kapiKur } from './kapi.js';
+import { AD, ADRES, TEST } from './ortam.js';
 import { tarayiciYerel } from './yerel.js';
 import { depoKur } from './depo.js';
 
-const OTURUM = 'dolfinproje_oturum';
-const ILETI = 'dolfinproje_ileti';
-export const kapili = !!KAPI;
+const OTURUM = `${AD}_oturum`;
+const ILETI = `${AD}_ileti`;
+export const kapili = TEST || !!KAPI;
 
 /** { anahtar, ben: { e: adres, a: ad, y: yetki }, kisiler: [{ e, a }], githubBitis, drive } */
 export const oturum = (() => { try { return JSON.parse(localStorage.getItem(OTURUM)) || {}; } catch { return {}; } })();
@@ -21,7 +23,10 @@ export const yazabilir = () => !oturum.ben || oturum.ben.y !== 'okur';
 export const yonetici = () => !!oturum.ben && oturum.ben.y === 'yonetici';
 export const kisiAdi = (adres) => ((oturum.kisiler || []).find((k) => k.e === adres) || {}).a || String(adres || '').split('@')[0];
 
-const iste = kapili ? kapiKur({ adres: KAPI, anahtar: () => oturum.anahtar, yenile: (anahtar) => oturumYaz({ anahtar }) }) : null;
+/** Test modunda kapının yerine geçen; asıl uygulamada null ve dosyaları hiç yüklenmez */
+export const testModu = TEST ? await (await import('./testmodu.js')).testModu({ oturum, oturumYaz }) : null;
+
+const iste = testModu ? testModu.kapi.cagir : kapili ? kapiKur({ adres: KAPI, anahtar: () => oturum.anahtar, yenile: (anahtar) => oturumYaz({ anahtar }) }) : null;
 export const cagir = iste && (async (...a) => {
   try {
     return await iste(...a);
@@ -34,7 +39,7 @@ export const cagir = iste && (async (...a) => {
   }
 });
 
-const yerel = tarayiciYerel('dolfinproje');
+const yerel = tarayiciYerel(AD);
 export const depo = depoKur({
   yerel, cagir, yazabilir,
   girisVar: () => !!oturum.anahtar,
@@ -44,7 +49,7 @@ export const depo = depoKur({
     if (yetki && yetki !== y.ben.y) location.reload(); // düğmeler yeni yetkiye göre çizilsin
   },
   tanitGerek: () => !!oturum.drive, // sorun giderilince uyarı kendiliğinden kalksın
-  kilit: navigator.locks ? (fn) => navigator.locks.request('dolfinproje-esitle', fn) : undefined
+  kilit: navigator.locks ? (fn) => navigator.locks.request(`${AD}-esitle`, fn) : undefined
 });
 
 /** İlk eşitleme bitene kadar boş ekran "proje yok" demez */
@@ -54,9 +59,9 @@ export const ilkEsitleme = () => { const s = depo.durum(); return !s.son && (s.d
 export function cihaziBosalt(ileti = '') {
   bosaltma ||= (async () => {
     await yerel.bosalt();
-    for (const ad of Object.keys(localStorage)) if (ad.startsWith('dolfinproje_')) localStorage.removeItem(ad);
+    for (const ad of Object.keys(localStorage)) if (ad.startsWith(`${AD}_`)) localStorage.removeItem(ad);
     if (ileti) localStorage.setItem(ILETI, ileti);
-    location.replace(location.pathname);
+    location.replace(ADRES);
     await new Promise(() => {}); // sayfa yeniden açılana kadar
   })();
   return bosaltma;
@@ -67,7 +72,7 @@ export function acilisIletisi() {
   return ileti;
 }
 // Başka sekmede çıkış yapıldı
-addEventListener('storage', (e) => { if (e.key === OTURUM && !e.newValue) location.replace(location.pathname); });
+addEventListener('storage', (e) => { if (e.key === OTURUM && !e.newValue) location.replace(ADRES); });
 
 /* ── Bildirim ── */
 
@@ -85,6 +90,7 @@ export function bildir(metin, { hata = false, dugme, tikla, sure = hata ? 9000 :
 export const guvenli = (fn) => async (...a) => {
   try { await fn(...a); } catch (e) {
     console.error(e);
+    hataYaz(e);
     bildir(e && e.name === 'QuotaExceededError' ? 'Bu cihazda yer kalmadı, kaydedilemedi.' : (e && e.message) || 'Beklenmeyen hata', { hata: true });
   }
 };

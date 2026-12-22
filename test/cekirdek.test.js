@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { acikKararlar, alanYaz, ara, birlestir, gecikti, kapakFotosu, kararlar, metneCevir, projeKimligi, sade, sonHareket, sorumlular, yeniProje } from '../js/cekirdek.js';
+import { acikIsler, alanYaz, ara, birlestir, gecikti, kapakFotosu, kararlar, katilanlar, kisiListesi, metneCevir, projeKimligi, sade, sonHareket, sorumlular, toplantiGunleri, toplantiYaz, yeniProje } from '../js/cekirdek.js';
 
 const karar = (id, metin, ek) => ({ id, tarih: '2026-01-01', metin, olusturma: '2026-01-01T10:00:00.000Z', ...ek });
 const proje = (ek) => ({ ...yeniProje({ seriNo: '1234567', firma: 'Örnek A', model: 'KBN 1B' }), ...ek });
@@ -61,7 +61,7 @@ test('bozuk yazılmış tek bir kayıt ekranları durdurmaz', () => {
     fotograflar: [{ id: 'a', olusturma: '1' }, { id: 'b' }, { id: 'c', olusturma: 4 }]
   });
   assert.deepEqual(kararlar(p).map((k) => k.id), ['1', '2']);
-  assert.deepEqual(acikKararlar([p])[0].kararlar.map((k) => k.id), ['2', '1']);
+  assert.deepEqual(acikIsler([p])[0].kararlar.map((k) => k.id), ['2', '1']);
   assert.equal(kapakFotosu(p).id, 'a');
   assert.equal(sonHareket(p), '2026-01-01T10:00:00.000Z');
   assert.equal(ara(p, 'saglam').karar.id, '1');
@@ -75,14 +75,14 @@ test('arama: proje bilgisi, karar metni ve sorumlu birlikte', () => {
   assert.equal(ara(p, 'pompa'), null);
 });
 
-test('açık kararlar: yapılan, silinen ve tamamlanan proje çıkar; termini yakın olan üstte', () => {
+test('açık işler: yapılan, silinen ve tamamlanan proje çıkar; termini yakın olan üstte', () => {
   const a = proje({ id: 'a', kararlar: [karar('1', 'terminsiz', { sorumlu: 'Ali, Veli' }), karar('2', 'geç', { termin: '2026-03-01', sorumlu: 'Veli' }), karar('3', 'yapıldı', { yapildi: 'x' }), karar('4', 'silindi', { silindi: true })] });
   const b = proje({ id: 'b', kararlar: [karar('5', 'yakın', { termin: '2026-02-01', sorumlu: 'ayşe' })] });
   const c = proje({ id: 'c', bitti: 'x', kararlar: [karar('6', 'bitmiş projede')] });
   const ozet = (l) => l.map((g) => [g.proje.id, g.kararlar.map((k) => k.metin)]);
-  assert.deepEqual(ozet(acikKararlar([a, b, c])), [['b', ['yakın']], ['a', ['geç', 'terminsiz']]]);
-  assert.deepEqual(ozet(acikKararlar([a, b, c], 'veli')), [['a', ['geç', 'terminsiz']]]);
-  assert.deepEqual(ozet(acikKararlar([a, b, c], 'Ali')), [['a', ['terminsiz']]]);
+  assert.deepEqual(ozet(acikIsler([a, b, c])), [['b', ['yakın']], ['a', ['geç', 'terminsiz']]]);
+  assert.deepEqual(ozet(acikIsler([a, b, c], 'veli')), [['a', ['geç', 'terminsiz']]]);
+  assert.deepEqual(ozet(acikIsler([a, b, c], 'Ali')), [['a', ['terminsiz']]]);
   assert.deepEqual(sorumlular({ sorumlu: ' Ali ,, Veli ' }), ['Ali', 'Veli']);
   assert.deepEqual([gecikti(a.kararlar[1], '2026-03-01'), gecikti(a.kararlar[1], '2026-03-02'), gecikti({ termin: '2026-01-01', yapildi: 'x' }, '2026-03-02'), gecikti({}, '2026-03-02')], [false, true, false, false]);
 });
@@ -101,4 +101,33 @@ test('son hareket: en yeni damga ya da kayıt; ilk sürümün kayıtları da oku
   assert.equal(sonHareket(p), '2026-01-03');
   alanYaz(p.kararlar[0], { metin: 'n' });
   assert.equal(sonHareket(p), p.kararlar[0].an.metin);
+});
+
+test('not ve karar açık iş sayılmaz, gecikmez; türü yazılmamış eski kayıt iştir', () => {
+  const p = proje({ kararlar: [karar('1', 'not', { tur: 'not', termin: '2025-01-01' }), karar('2', 'karar', { tur: 'karar' }), karar('3', 'iş', { tur: 'is' }), karar('4', 'eski')] });
+  assert.deepEqual(acikIsler([p])[0].kararlar.map((k) => k.id), ['3', '4']);
+  assert.equal(gecikti(p.kararlar[0], '2026-01-01'), false);
+});
+
+test('toplantı: iki cihaz aynı günü ayrı açarsa tek kayıtta birleşir', () => {
+  const p = proje({ kararlar: [karar('x', 'm')] });
+  const a = structuredClone(p);
+  const b = structuredClone(p);
+  toplantiYaz(a, '2026-01-01', { katilanlar: 'Ali' });
+  toplantiYaz(a, '2026-01-09', { katilanlar: 'Ali' });
+  toplantiYaz(b, '2026-01-01', { katilanlar: 'Ali, Veli' });
+  b.toplantilar[0].an.katilanlar = '2098-01-01T00:00:00.000Z';
+  const s = birlestir(a, b);
+  assert.deepEqual(katilanlar(s, '2026-01-01'), ['Ali', 'Veli']);
+  assert.deepEqual(toplantiGunleri(s), ['2026-01-09', '2026-01-01']);
+  toplantiYaz(s, '2026-01-09', { katilanlar: null });
+  assert.deepEqual(toplantiGunleri(s), ['2026-01-01'], 'kaydı ve katılanı kalmayan gün görünmez');
+  assert.deepEqual(katilanlar(p, '2026-01-01'), []);
+});
+
+test('kişi listesi: birden çok adres, adıyla ya da adsız', () => {
+  assert.deepEqual(kisiListesi('Ali Yılmaz ali@example.com\nayse.kaya@example.com; "Veli Can" <VELI@example.com>, \n bozuk'), [
+    { ad: 'Ali Yılmaz', eposta: 'ali@example.com' }, { ad: 'Ayse Kaya', eposta: 'ayse.kaya@example.com' },
+    { ad: 'Veli Can', eposta: 'veli@example.com' }, { ad: 'bozuk', eposta: '' }]);
+  assert.deepEqual(kisiListesi(''), []);
 });

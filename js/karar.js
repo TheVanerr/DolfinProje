@@ -1,14 +1,16 @@
-/* Kararın bütün ekranlarda ortak parçaları: kaydetme, yapıldı işareti, bilgi satırı, paylaşma */
+/* Toplantıda yazılan kaydın (not, karar, iş) bütün ekranlarda ortak parçaları: kaydetme, tür, yapıldı işareti, bilgi satırı, paylaşma */
 
 import { bugun, gunYaz, h, kisaGun, simge } from './arac.js';
-import { alanYaz, gecikti, kararlar, simdi } from './cekirdek.js';
+import { alanYaz, gecikti, kararlar, katilanlar, simdi, turu } from './cekirdek.js';
 import { bildir, depo, guvenli, kisiAdi, oturum, yazabilir } from './baglam.js';
+
+export const TURLER = { not: 'Not', karar: 'Karar', is: 'İş' };
 
 export const kararYaz = (pid, id, alanlar) => depo.projeDegistir(pid, (p) => alanYaz(p.kararlar.find((k) => k.id === id), alanlar));
 
 const isaretle = (pid, k, yapildi) => kararYaz(pid, k.id, { yapildi: yapildi ? simdi() : null, yapan: yapildi ? (oturum.ben || {}).e : null });
 
-/** kaybolur: işaretlenen karar listeden çıkıyorsa yanlış dokunuş geri alınabilsin */
+/** kaybolur: işaretlenen iş listeden çıkıyorsa yanlış dokunuş geri alınabilsin */
 export function tik(pid, k, kaybolur = false) {
   const yapildi = !!k.yapildi;
   return h('button', {
@@ -20,30 +22,43 @@ export function tik(pid, k, kaybolur = false) {
     })
   }, simge('tik'));
 }
+/** Satırın başı: işte tik kutusu, not ve kararda türün işareti */
+export const satirBasi = (pid, k) => (turu(k) === 'is' ? tik(pid, k) : h('span', { class: `im im-${turu(k)}`, title: TURLER[turu(k)] }));
 
 export function kararBilgisi(k, { toplanti = false } = {}) {
   const gec = gecikti(k, bugun());
+  const is = turu(k) === 'is';
   const parcalar = [
-    k.sorumlu && h('span', { title: 'Sorumlu' }, simge('kisi'), k.sorumlu),
-    k.termin && h('span', { class: gec ? 'gec' : '', title: 'Termin' }, simge('takvim'), `${kisaGun(k.termin)}${gec ? ', gecikti' : ''}`),
-    k.yapildi && h('span', { class: 'yapildi' }, `Yapıldı: ${[kisaGun(k.yapildi), k.yapan && kisiAdi(k.yapan)].filter(Boolean).join(', ')}`),
+    turu(k) === 'karar' && h('span', { class: 'etiket' }, 'Karar'),
+    is && k.sorumlu && h('span', { class: 'sorumlu', title: 'Sorumlu' }, simge('kisi'), k.sorumlu),
+    is && k.termin && h('span', { class: gec ? 'gec' : '', title: 'Termin' }, simge('takvim'), `${kisaGun(k.termin)}${gec ? ', gecikti' : ''}`),
+    is && k.yapildi && h('span', { class: 'yapildi' }, `Yapıldı: ${[kisaGun(k.yapildi), k.yapan && kisiAdi(k.yapan)].filter(Boolean).join(', ')}`),
     toplanti && h('span', {}, `${kisaGun(k.tarih)} toplantısı`),
     k.yazan && h('span', { title: k.degistiren && k.degistiren !== k.yazan ? `Son düzenleyen: ${kisiAdi(k.degistiren)}` : '' }, `Yazan: ${kisiAdi(k.yazan)}`)
   ].filter(Boolean);
   return parcalar.length ? h('div', { class: 'karar-bilgi' }, parcalar) : null;
 }
 
-/** Toplantının kararları düz yazı olarak: telefonda paylaşma penceresi, bilgisayarda pano */
+/** Tutanağın bölümleri, önem sırasıyla; boş bölüm gelmez */
+export function tutanakBolumleri(proje, gun) {
+  const hepsi = kararlar(proje).filter((k) => k.tarih === gun);
+  return [['karar', 'Alınan kararlar'], ['is', 'Yapılacak işler'], ['not', 'Görüşülenler']]
+    .map(([tur, baslik]) => ({ tur, baslik, kayitlar: hepsi.filter((k) => turu(k) === tur) })).filter((b) => b.kayitlar.length);
+}
+
+/** Toplantı düz yazı olarak: telefonda paylaşma penceresi, bilgisayarda pano */
 export async function toplantiPaylas(proje, gun) {
-  const satirlar = kararlar(proje).filter((k) => k.tarih === gun).map((k, i) => {
-    const ek = [k.sorumlu, k.termin && kisaGun(k.termin), k.yapildi && 'yapıldı'].filter(Boolean).join(', ');
+  const kisiler = katilanlar(proje, gun);
+  const satirlar = tutanakBolumleri(proje, gun).flatMap(({ baslik, kayitlar }) => ['', `${baslik}:`, ...kayitlar.map((k, i) => {
+    const ek = turu(k) === 'is' ? [k.sorumlu, k.termin && kisaGun(k.termin), k.yapildi && 'yapıldı'].filter(Boolean).join(', ') : '';
     return `${i + 1}. ${k.metin}${ek ? ` (${ek})` : ''}`;
-  });
-  const text = [`${proje.seriNo} · ${proje.firma} · ${proje.model}`, `Toplantı: ${gunYaz(gun)}`, '', ...satirlar].join('\n');
+  })]);
+  const text = [`${proje.seriNo} · ${proje.firma} · ${proje.model}`, `Toplantı: ${gunYaz(gun)}`, kisiler.length && `Katılanlar: ${kisiler.join(', ')}`, ...satirlar]
+    .filter((s) => typeof s === 'string').join('\n');
   if (navigator.share && matchMedia('(pointer: coarse)').matches) {
     try { await navigator.share({ text }); } catch (e) { if (e.name !== 'AbortError') throw e; }
     return;
   }
   await navigator.clipboard.writeText(text);
-  bildir('Toplantının kararları kopyalandı, istediğiniz yere yapıştırın.');
+  bildir('Toplantı kopyalandı, istediğiniz yere yapıştırın.');
 }

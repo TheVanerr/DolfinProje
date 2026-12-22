@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { base64, baytlar, kapiKur } from '../js/kapi.js';
 import { bellekYerel } from '../js/yerel.js';
 import { depoKur } from '../js/depo.js';
-import { alanYaz, kararlar, saatAyarla, simdi, yeniProje } from '../js/cekirdek.js';
+import { alanYaz, kararlar, katilanlar, saatAyarla, simdi, toplantiYaz, yeniProje } from '../js/cekirdek.js';
 import { sahteKapi } from './sahte-google.js';
 
 const PARCA = 256 * 1024;
@@ -537,4 +537,24 @@ test('saati yanlış cihaz sunucunun saatiyle damgalar', async () => {
     saatAyarla(Date.now());
   }
   assert.ok(Math.abs(Date.parse(simdi()) - Date.now()) < 50);
+});
+
+test('kayıt türü ve katılanlar kapı yeniden dağıtılmadan karşıya geçer', async () => {
+  const k = kurulu();
+  const a = cihaz(k);
+  const b = cihaz(k);
+  const p = ornek();
+  await a.projeEkle(p);
+  await a.projeDegistir(p.id, (x) => { x.kararlar.push({ ...karar('konuşuldu'), tur: 'not' }); toplantiYaz(x, '2026-01-01', { katilanlar: 'Ali' }); });
+  await a.esitle();
+  await b.esitle();
+  const gelen = await b.proje(p.id);
+  assert.equal(gelen.kararlar[0].tur, 'not');
+  assert.deepEqual(katilanlar(gelen, '2026-01-01'), ['Ali']);
+  await b.projeDegistir(p.id, (x) => toplantiYaz(x, '2026-01-01', { katilanlar: 'Ali, Veli' }));
+  await b.esitle();
+  await a.esitle();
+  assert.deepEqual(katilanlar(await a.proje(p.id), '2026-01-01'), ['Ali', 'Veli']);
+  assert.equal(k.github.proje(p.id).toplantilar.length, 1);
+  assert.equal(a.durum().bekleyen, 0);
 });

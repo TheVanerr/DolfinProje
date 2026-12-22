@@ -21,6 +21,7 @@ const CIZIM = {
   resim: 'M3 4h14v12H3zM3 13.500l4-4 3.500 3.500 2.500-2.500 4 4M13 7.200v.01',
   tik: 'M4.500 10.500l3.800 3.800 7.200-8', paylas: 'M10 12.500V3M6.500 6L10 2.500 13.500 6M4.500 9.500v7h11v-7',
   kisi: 'M10 9.500a3.100 3.100 0 100-6.200 3.100 3.100 0 000 6.200zM3.800 16.800c.6-3.100 3-4.600 6.200-4.600s5.600 1.500 6.200 4.600',
+  yazdir: 'M6 7.500V3h8v4.500M6 14H3.500V7.500h13V14H14M6 11.500h8V17H6z',
   takvim: 'M3.500 5h13v11.500h-13zM3.500 8.500h13M7 3v3.500M13 3v3.500'
 };
 export function simge(ad) {
@@ -36,10 +37,10 @@ export function simge(ad) {
 }
 
 /** Yerel takvim günü: yyyy-aa-gg */
-export function bugun() {
-  const d = new Date();
+export function gunOku(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+export const bugun = () => gunOku(new Date());
 export const gunYaz = (gun) => new Date(`${gun}T12:00`).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' });
 export const kisaGun = (t) => new Date(t.length === 10 ? `${t}T12:00` : t).toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 export const tarihSaat = (t) => new Date(t).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });

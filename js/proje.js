@@ -1,63 +1,115 @@
-/* Proje sayfası: toplantı kararları ve fotoğraflar */
+/* Proje sayfası: üstte toplantı kutusu (yazılan yer), altında geçmiş toplantılar, yanında fotoğraflar */
 
 import { boyla, bugun, gunYaz, h, simge } from './arac.js';
-import { fotograflar, kararlar, kayitKimligi, simdi } from './cekirdek.js';
+import { acikIsler, fotograflar, gecikti, kararlar, katilanlar, kayitKimligi, sade, simdi, sorumlular, toplantiGunleri, toplantiYaz, turu } from './cekirdek.js';
 import { bildir, depo, guvenli, ilkEsitleme, oturum, yazabilir } from './baglam.js';
 import { fotoDugmeleri, fotoEkle, fotoKutusu } from './fotolar.js';
-import { kararBilgisi, kararYaz, tik, toplantiPaylas } from './karar.js';
+import { kararBilgisi, kararYaz, satirBasi, tik, toplantiPaylas, TURLER } from './karar.js';
+import { AD } from './ortam.js';
 import { projePenceresi } from './pencere.js';
 
-/** Sorumlu ve termin alanları. oku() boş alanları null verir */
-function ekAlanlar(k = {}) {
+/** Projede adı geçenler: önce uygulamadaki kişiler, sonra eski katılanlar ve sorumlular; her ad bir kez */
+function bilinenAdlar(p) {
+  const hepsi = [...(oturum.kisiler || []).filter((k) => !k.p).map((k) => k.a), ...(p.toplantilar || []).flatMap((t) => katilanlar(p, t.id)), ...kararlar(p).flatMap(sorumlular)];
+  const tek = new Map();
+  for (const ad of hepsi) if (ad && !tek.has(sade(ad))) tek.set(sade(ad), ad); // ilk görülen yerinde kalır: düğmeler dokununca yer değiştirmesin
+  return [...tek.values()];
+}
+
+/** Tür seçimi ve yalnız işte görünen sorumlu ile termin */
+function turAlanlari(k, degisince = () => {}) {
+  let tur = turu(k);
   const sorumlu = h('input', { class: 'girdi', value: k.sorumlu || '', maxLength: 80, autocomplete: 'off', placeholder: 'Ad, birden çoksa virgülle' });
   const termin = h('input', { class: 'girdi gun', type: 'date', value: k.termin || '' });
   sorumlu.setAttribute('list', 'sorumlular');
+  const ek = h('div', { class: 'ek-alanlar' }, h('label', { class: 'alan' }, h('span', {}, 'Sorumlu'), sorumlu), h('label', { class: 'alan' }, h('span', {}, 'Termin'), termin));
+  const sec = h('div', { class: 'tur-sec', role: 'group', 'aria-label': 'Kaydın türü' }, Object.entries(TURLER).map(([ad, yazi]) => h('button', {
+    type: 'button', 'data-tur': ad, onclick: () => { tur = ad; ciz(); degisince(tur); }
+  }, yazi)));
+  function ciz() {
+    for (const b of sec.children) b.setAttribute('aria-pressed', String(b.dataset.tur === tur));
+    ek.hidden = tur !== 'is';
+  }
+  ciz();
   return {
-    kutu: h('div', { class: 'ek-alanlar' }, h('label', { class: 'alan' }, h('span', {}, 'Sorumlu'), sorumlu), h('label', { class: 'alan' }, h('span', {}, 'Termin'), termin)),
-    oku: () => ({ sorumlu: sorumlu.value.trim() || null, termin: termin.value || null }),
+    sec, ek,
+    oku: () => ({ tur, sorumlu: (tur === 'is' && sorumlu.value.trim()) || null, termin: (tur === 'is' && termin.value) || null }),
     bosalt: () => { sorumlu.value = ''; termin.value = ''; }
   };
 }
 
-const toplantiGunu = (gun) => h('label', { class: 'toplanti-gunu' }, 'Toplantı', gun);
-const ctrlEnter = (fn) => (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) fn(); };
+/** Bilgisayarda Enter kaydeder, Shift+Enter alt satıra geçer; telefonda Enter alt satırdır, düğmeyle kaydedilir */
+const enterKaydet = (fn) => (e) => {
+  if (e.key !== 'Enter' || e.isComposing || e.shiftKey) return;
+  if (e.ctrlKey || e.metaKey || matchMedia('(pointer: fine)').matches) { e.preventDefault(); fn(); }
+};
 
-/** Yeni karar kutusu. Yazılan metin cihazda taslak olarak durur, sayfa kapansa da kaybolmaz */
-function kararKutusu(pid) {
-  const TASLAK = `dolfinproje_taslak_${pid}`;
+let sonTur = 'not'; // art arda aynı tür yazılır: seçim projeden projeye de kalır
+
+/** Toplantı kutusu. Yazılan metin cihazda taslak olarak durur, sayfa kapansa da kaybolmaz */
+function toplantiKutusu(pid) {
+  const TASLAK = `${AD}_taslak_${pid}`;
   let fotolar = [];
-  const metin = h('textarea', { class: 'girdi', placeholder: 'Alınan kararı yazın', 'aria-label': 'Yeni karar', oninput: () => { boyla(metin); localStorage.setItem(TASLAK, metin.value); } });
-  metin.value = localStorage.getItem(TASLAK) || '';
+  let proje = null;
   let acilisGunu = bugun();
-  const gun = h('input', { type: 'date', class: 'girdi gun', value: acilisGunu, 'aria-label': 'Toplantı tarihi' });
-  const gunTazele = () => { if (gun.value === acilisGunu) gun.value = acilisGunu = bugun(); }; // sayfa ertesi güne açık kalmış olabilir
-  const ek = ekAlanlar();
-  ek.kutu.hidden = true;
-  const ekBtn = h('button', { type: 'button', class: 'btn sade', 'aria-expanded': 'false', onclick: () => {
-    ek.kutu.hidden = !ek.kutu.hidden;
-    ekBtn.setAttribute('aria-expanded', String(!ek.kutu.hidden));
-    if (ek.kutu.hidden) ek.bosalt(); else ek.kutu.querySelector('input').focus();
-  } }, 'Sorumlu ve termin');
+  const gun = h('input', { type: 'date', class: 'girdi gun', value: acilisGunu, 'aria-label': 'Toplantı tarihi', onchange: () => katilanCiz() });
+  const gunTazele = () => { if (gun.value === acilisGunu && acilisGunu !== bugun()) { gun.value = acilisGunu = bugun(); katilanCiz(); } }; // sayfa ertesi güne açık kalmış olabilir
+
+  /* Katılanlar */
+  const ozet = h('span', { class: 'katilan-ozet' });
+  const cipler = h('div', { class: 'cipler' });
+  const yeniKisi = h('input', { class: 'girdi', maxLength: 60, autocomplete: 'off', placeholder: 'Başka kişi', 'aria-label': 'Listede olmayan katılan' });
+  const katilanYaz = guvenli((degistir) => depo.projeDegistir(pid, (p) => {
+    const g = gun.value || bugun();
+    toplantiYaz(p, g, { katilanlar: degistir(katilanlar(p, g)).join(', ') || null });
+  }));
+  const kisiEkle = () => {
+    const yeniler = yeniKisi.value.split(',').map((s) => s.trim()).filter(Boolean);
+    yeniKisi.value = '';
+    if (yeniler.length) katilanYaz((l) => [...l, ...yeniler.filter((y) => !l.some((x) => sade(x) === sade(y)))]);
+  };
+  yeniKisi.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); kisiEkle(); } });
+  yeniKisi.addEventListener('change', kisiEkle);
+  function katilanCiz() {
+    if (!proje) return;
+    const var_ = katilanlar(proje, gun.value || bugun());
+    const secili = (ad) => var_.some((x) => sade(x) === sade(ad));
+    ozet.textContent = var_.join(', ') || 'seçin';
+    ozet.classList.toggle('yok', !var_.length);
+    const bilinen = bilinenAdlar(proje);
+    cipler.replaceChildren(...[...bilinen, ...var_.filter((ad) => !bilinen.some((b) => sade(b) === sade(ad)))].map((ad) => h('button', {
+      type: 'button', class: 'cip', 'aria-pressed': String(secili(ad)),
+      onclick: () => katilanYaz((l) => (l.some((x) => sade(x) === sade(ad)) ? l.filter((x) => sade(x) !== sade(ad)) : [...l, ad]))
+    }, ad)));
+  }
+
+  /* Yazı, tür, fotoğraf */
+  const metin = h('textarea', { class: 'girdi', 'aria-label': 'Yeni kayıt', oninput: () => { boyla(metin); localStorage.setItem(TASLAK, metin.value); } });
+  metin.value = localStorage.getItem(TASLAK) || '';
+  const ipucu = (tur) => { metin.placeholder = { not: 'Konuşulanı yazın', karar: 'Alınan kararı yazın', is: 'Yapılacak işi yazın' }[tur]; };
+  const alan = turAlanlari({ tur: sonTur }, (tur) => { sonTur = tur; ipucu(tur); metin.focus(); });
+  ipucu(sonTur);
   const serit = h('div', { class: 'yaz-foto' });
   const seritCiz = () => {
     serit.querySelectorAll('img').forEach((i) => URL.revokeObjectURL(i.src));
     serit.replaceChildren(...fotolar.map((f) => h('button', { type: 'button', title: `Çıkar: ${f.name}`, 'aria-label': `Çıkar: ${f.name}`, onclick: () => { fotolar = fotolar.filter((x) => x !== f); seritCiz(); } },
       h('img', { src: URL.createObjectURL(f), alt: f.name }), h('i', {}, '×'))));
   };
-  const dugme = h('button', { type: 'button', class: 'btn ana sagda', title: 'Ctrl+Enter' }, 'Kararı kaydet');
+  const fotoAl = (f) => { fotolar.push(...f); seritCiz(); };
+  const dugme = h('button', { type: 'button', class: 'btn ana sagda', title: 'Enter' }, 'Kaydet');
   const kaydet = guvenli(async () => {
     const yazi = metin.value.trim();
     if (dugme.disabled) return;
-    if (!yazi) { metin.focus(); if (fotolar.length) bildir('Fotoğraf hazır, kararı da yazın.'); return; }
+    if (!yazi) { metin.focus(); if (fotolar.length) bildir('Fotoğraf hazır, yanına bir şey de yazın.'); return; }
     dugme.disabled = true;
     try {
       const an = simdi();
-      const karar = { id: kayitKimligi(an), tarih: gun.value || bugun(), metin: yazi, ...ek.oku(), olusturma: an };
+      const karar = { id: kayitKimligi(an), tarih: gun.value || bugun(), metin: yazi, ...alan.oku(), olusturma: an };
       await depo.projeDegistir(pid, (p) => p.kararlar.push(karar));
       const ekli = fotolar;
       fotolar = [];
       metin.value = '';
-      ek.bosalt();
+      alan.bosalt();
       localStorage.removeItem(TASLAK);
       boyla(metin);
       seritCiz();
@@ -68,8 +120,14 @@ function kararKutusu(pid) {
     if (matchMedia('(pointer: fine)').matches) metin.focus(); // telefonda klavye kaydı kapatmasın
   });
   dugme.addEventListener('click', kaydet);
-  metin.addEventListener('keydown', ctrlEnter(kaydet));
-  return h('div', { class: 'yaz', onfocusin: gunTazele }, metin, ek.kutu, serit, h('div', { class: 'yaz-alt' }, toplantiGunu(gun), fotoDugmeleri((f) => { fotolar.push(...f); seritCiz(); }), ekBtn, dugme));
+  metin.addEventListener('keydown', enterKaydet(kaydet));
+
+  const kutu = h('div', { class: 'yaz', onfocusin: gunTazele },
+    h('div', { class: 'yaz-bas' }, h('label', { class: 'toplanti-gunu' }, h('strong', {}, 'Toplantı'), gun),
+      h('details', { class: 'katilan' }, h('summary', {}, simge('kisi'), 'Katılanlar: ', ozet), cipler, yeniKisi)),
+    alan.sec, metin, alan.ek, serit,
+    h('div', { class: 'yaz-alt' }, fotoDugmeleri(fotoAl, 'Fotoğraf'), h('span', { class: 'ipucu' }, 'Enter: kaydet · Shift+Enter: alt satır'), dugme));
+  return { kutu, fotoAl, gun: () => gun.value || bugun(), tazele(p) { proje = p; gunTazele(); katilanCiz(); }, boyla: () => boyla(metin) };
 }
 
 export function projeSayfasi(kok, id) {
@@ -79,39 +137,53 @@ export function projeSayfasi(kok, id) {
 
   function kararSatiri(p, k) {
     const ekli = fotograflar(p).filter((f) => f.kararId === k.id).reverse();
-    const satir = h('div', { class: `karar${k.yapildi ? ' bitmis' : ''}`, id: `k-${k.id}` }, tik(id, k),
+    const satir = h('div', { class: `karar ${turu(k)}${turu(k) === 'is' && k.yapildi ? ' bitmis' : ''}`, id: `k-${k.id}` }, satirBasi(id, k),
       h('div', {}, h('div', { class: 'karar-metin' }, k.metin), kararBilgisi(k),
         ekli.length > 0 && h('div', { class: 'karar-foto' }, ekli.map((f) => fotoKutusu(id, f)))),
-      yazabilir() && h('button', { type: 'button', class: 'simge-btn', title: 'Düzenle', 'aria-label': 'Kararı düzenle', onclick: () => kararDuzenle(k, satir) }, simge('kalem')));
+      yazabilir() && h('button', { type: 'button', class: 'simge-btn', title: 'Düzenle', 'aria-label': 'Kaydı düzenle', onclick: () => kararDuzenle(k, satir) }, simge('kalem')));
     return satir;
   }
 
   function kararDuzenle(k, satir) {
     if (duzenlenen) { duzenlenen.focus(); return; }
-    const metin = h('textarea', { class: 'girdi', 'aria-label': 'Karar', oninput: () => boyla(metin) });
+    const metin = h('textarea', { class: 'girdi', 'aria-label': 'Kayıt', oninput: () => boyla(metin) });
     metin.value = k.metin;
     const gun = h('input', { type: 'date', class: 'girdi gun', value: k.tarih, 'aria-label': 'Toplantı tarihi' });
-    const ek = ekAlanlar(k);
+    const alan = turAlanlari(k);
     const bitir = async () => { duzenlenen = null; await sayfa.ciz(); };
     const kaydet = guvenli(async () => {
       if (!metin.value.trim() || !gun.value) { metin.focus(); return; }
-      await kararYaz(id, k.id, { metin: metin.value.trim(), tarih: gun.value, ...ek.oku() });
+      const yeni = alan.oku();
+      if (k.tur === undefined && yeni.tur === 'is') delete yeni.tur; // eski kayıt zaten iş sayılır
+      await kararYaz(id, k.id, { metin: metin.value.trim(), tarih: gun.value, ...yeni });
       await bitir();
     });
     const sil = guvenli(async () => {
       await kararYaz(id, k.id, { silindi: true });
       await bitir();
-      bildir('Karar silindi', { dugme: 'Geri al', tikla: guvenli(() => kararYaz(id, k.id, { silindi: false })), sure: 8000 });
+      bildir('Kayıt silindi', { dugme: 'Geri al', tikla: guvenli(() => kararYaz(id, k.id, { silindi: false })), sure: 8000 });
     });
     duzenlenen = metin;
     satir.className = 'karar yazilan';
-    satir.replaceChildren(metin, ek.kutu, h('div', { class: 'yaz-alt' }, toplantiGunu(gun),
+    satir.replaceChildren(alan.sec, metin, alan.ek, h('div', { class: 'yaz-alt' }, h('label', { class: 'toplanti-gunu' }, 'Toplantı', gun),
+      fotoDugmeleri(guvenli((f) => fotoEkle(id, f, k.id))),
       h('button', { type: 'button', class: 'btn sade tehlike', onclick: sil }, 'Sil'),
       h('button', { type: 'button', class: 'btn sagda', onclick: guvenli(bitir) }, 'Vazgeç'),
       h('button', { type: 'button', class: 'btn ana', onclick: kaydet }, 'Kaydet')));
-    metin.addEventListener('keydown', ctrlEnter(kaydet));
+    metin.addEventListener('keydown', enterKaydet(kaydet));
     boyla(metin);
     metin.focus();
+  }
+
+  /** Toplantının başında bakılır: önceki toplantılardan kalan işler */
+  function kalanCiz(p) {
+    const gun = parca.kutu ? parca.kutu.gun() : bugun();
+    const kalan = acikIsler([p]).flatMap((g) => g.kararlar).filter((k) => k.tarih < gun);
+    const geciken = kalan.filter((k) => gecikti(k, bugun())).length;
+    parca.kalan.hidden = !kalan.length;
+    parca.kalan.replaceChildren(
+      h('summary', {}, 'Önceki toplantılardan açık işler ', h('b', {}, String(kalan.length)), geciken > 0 && h('span', { class: 'gec' }, `${geciken} gecikmiş`)),
+      ...kalan.map((k) => h('div', { class: 'karar is' }, tik(id, k, true), h('div', {}, h('div', { class: 'karar-metin' }, k.metin), kararBilgisi(k, { toplanti: true })))));
   }
 
   function kur() {
@@ -119,9 +191,9 @@ export function projeSayfasi(kok, id) {
     const bas = h('div', { class: 'proje-bas' });
     const toplantilar = h('div');
     const izgara = h('div');
-    const kararSayi = h('span');
     const fotoSayi = h('span');
     const oneriler = h('datalist', { id: 'sorumlular' });
+    const kalan = h('details', { class: 'kalan', hidden: true });
     const iki = h('div', { class: 'iki' });
     const sekmeler = h('div', { class: 'sekmeler', role: 'tablist' });
     const sekme = (ad) => {
@@ -130,28 +202,32 @@ export function projeSayfasi(kok, id) {
     };
     for (const ad of ['kararlar', 'fotograflar']) sekmeler.append(h('button', { type: 'button', role: 'tab', 'data-ad': ad, onclick: () => sekme(ad) }));
     sekme('kararlar');
-    const kutu = yazabilir() && kararKutusu(id);
+    const kutu = yazabilir() ? toplantiKutusu(id) : null;
+    if (kutu) kutu.kutu.querySelector('.gun').addEventListener('change', guvenli(() => sayfa.ciz()));
     iki.append(
-      h('section', { class: 'karar-bolum', 'aria-label': 'Kararlar' }, h('div', { class: 'bolum-bas' }, h('h2', {}, 'Kararlar', kararSayi)), kutu || '', toplantilar),
+      h('section', { class: 'karar-bolum', 'aria-label': 'Toplantılar' }, kalan, kutu ? kutu.kutu : '', toplantilar),
       h('section', { class: 'foto-bolum', 'aria-label': 'Fotoğraflar' }, h('div', { class: 'bolum-bas' }, h('h2', {}, 'Fotoğraflar', fotoSayi), yazabilir() && fotoDugmeleri(ekle, 'Ekle')), izgara));
     kok.replaceChildren(bas, sekmeler, iki, oneriler);
-    if (kutu) boyla(kutu.querySelector('textarea'));
-    sayfa.birak = yazabilir() ? ekle : null;
-    return { bas, sekmeler, sekme, toplantilar, izgara, kararSayi, fotoSayi, oneriler };
+    if (kutu) kutu.boyla();
+    sayfa.birak = kutu ? ekle : null;
+    // Yazarken yapıştırılan fotoğraf yazılan kayda eklenir
+    sayfa.yapistir = kutu ? (f) => (kutu.kutu.contains(document.activeElement) ? kutu.fotoAl(f) : ekle(f)) : null;
+    return { bas, sekmeler, sekme, toplantilar, izgara, fotoSayi, oneriler, kalan, kutu };
   }
 
   const sayfa = {
     anahtar: id,
     baslik: 'Dolfin Proje',
     birak: null,
-    /** Bağlantıyla gelinen karar: görünür yere kaydırılır */
+    yapistir: null,
+    /** Bağlantıyla gelinen kayıt: görünür yere kaydırılır */
     vurgula(kararId) { vurgulanacak = kararId; },
     async ciz() {
       const p = await depo.proje(id);
       if (sayfa.kapandi) return;
       if (!p) {
         parca = null;
-        sayfa.birak = null;
+        sayfa.birak = sayfa.yapistir = null;
         kok.replaceChildren(h('div', { class: 'bos' }, ilkEsitleme()
           ? 'Proje alınıyor…'
           : [h('strong', {}, 'Proje bulunamadı'), 'Silinmiş ya da bu cihaza henüz gelmemiş olabilir.', h('br'), h('a', { class: 'btn', href: '#/' }, 'Projelere dön')]));
@@ -165,22 +241,26 @@ export function projeSayfasi(kok, id) {
         yazabilir() ? h('button', { type: 'button', class: 'simge-btn duzenle', title: 'Proje bilgilerini düzenle', 'aria-label': 'Proje bilgilerini düzenle', onclick: () => projePenceresi(p) }, simge('kalem')) : '');
       const liste = kararlar(p);
       const fotolar = fotograflar(p);
-      parca.kararSayi.textContent = liste.length || '';
       parca.fotoSayi.textContent = fotolar.length || '';
-      parca.sekmeler.children[0].textContent = `Kararlar ${liste.length || ''}`;
+      parca.sekmeler.children[0].textContent = 'Toplantı';
       parca.sekmeler.children[1].textContent = `Fotoğraflar ${fotolar.length || ''}`;
-      const adlar = new Set([...(oturum.kisiler || []).filter((k) => !k.p).map((k) => k.a), ...liste.map((k) => k.sorumlu)].filter(Boolean));
-      parca.oneriler.replaceChildren(...[...adlar].map((value) => h('option', { value })));
+      parca.oneriler.replaceChildren(...bilinenAdlar(p).map((value) => h('option', { value })));
+      if (parca.kutu) parca.kutu.tazele(p);
+      kalanCiz(p);
       parca.izgara.className = fotolar.length ? 'fotolar' : 'birak';
       parca.izgara.replaceChildren(...(fotolar.length ? fotolar.map((f) => fotoKutusu(id, f))
         : [yazabilir() ? 'Fotoğraflar orijinal kalitesinde saklanır. Ekleyin, sürükleyip bırakın ya da yapıştırın.' : 'Henüz fotoğraf yok.']));
-      // Bir karar düzenlenirken başka cihazdan gelen değişiklik yazılanı silmesin
+      // Bir kayıt düzenlenirken başka cihazdan gelen değişiklik yazılanı silmesin
       if (duzenlenen && duzenlenen.isConnected) return;
       duzenlenen = null;
-      const gunler = [...new Set(liste.map((k) => k.tarih))];
-      parca.toplantilar.replaceChildren(...gunler.map((gun) => h('section', { class: 'toplanti' },
-        h('h3', {}, gunYaz(gun), h('button', { type: 'button', class: 'simge-btn', title: 'Bu toplantının kararlarını paylaş', 'aria-label': `Paylaş: ${gunYaz(gun)}`, onclick: guvenli(() => toplantiPaylas(p, gun)) }, simge('paylas'))),
-        liste.filter((k) => k.tarih === gun).map((k) => kararSatiri(p, k)))));
+      const gunler = toplantiGunleri(p);
+      // Son yazılan üstte, kutunun hemen altında; tutanakta ve paylaşımda yazılış sırası
+      parca.toplantilar.replaceChildren(...(gunler.length ? gunler.map((gun) => h('section', { class: 'toplanti' },
+        h('div', { class: 'toplanti-bas' }, h('div', {}, h('h3', {}, gunYaz(gun)), katilanlar(p, gun).length > 0 && h('p', {}, katilanlar(p, gun).join(', '))),
+          h('button', { type: 'button', class: 'simge-btn', title: 'Paylaş', 'aria-label': `Paylaş: ${gunYaz(gun)}`, onclick: guvenli(() => toplantiPaylas(p, gun)) }, simge('paylas')),
+          h('a', { class: 'btn', href: `#/p/${id}/t/${gun}`, title: 'Yazdırılabilir tutanak' }, simge('yazdir'), 'Tutanak')),
+        liste.filter((k) => k.tarih === gun).reverse().map((k) => kararSatiri(p, k))))
+        : [h('div', { class: 'bos' }, h('strong', {}, 'Henüz toplantı yok'), yazabilir() ? 'Yukarıya yazdığınız her satır buraya eklenir.' : 'Toplantıda yazılanlar burada görünür.')]));
       const hedef = vurgulanacak && document.getElementById(`k-${vurgulanacak}`);
       if (hedef) {
         vurgulanacak = null;

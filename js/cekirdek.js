@@ -1,7 +1,10 @@
 /* Proje verisinin kuralları: kimlik, birleştirme, arama. Tarayıcıya bağlı değildir, testler aynı kodu çalıştırır.
 
-   Proje = { id, seriNo, firma, model, kapak, bitti (tamamlandığı an), olusturma, silindi, kararlar: [], fotograflar: [] }
-   Karar = { id, tarih (toplantı günü, yyyy-aa-gg), metin, sorumlu, termin, yapildi (an), yapan, olusturma, silindi }
+   Proje = { id, seriNo, firma, model, kapak, bitti (tamamlandığı an), olusturma, silindi, kararlar: [], fotograflar: [], toplantilar: [] }
+   Karar = { id, tur, tarih (toplantı günü, yyyy-aa-gg), metin, sorumlu, termin, yapildi (an), yapan, olusturma, silindi }
+           Toplantıda yazılan her satır budur. tur: 'not' (konuşulan), 'karar', 'is' (yapılacak); sorumlu, termin ve yapildi yalnız işte olur
+   Toplantı = { id (günün kendisi), katilanlar ("Ali, Veli"), olusturma }; katılan yazılınca oluşur. Kimlik gün olduğu için
+           iki cihaz aynı toplantıyı ayrı ayrı açarsa tek kayıtta birleşir
    Foto  = { id, ad, uzanti, tip, boyut, en, boy, kucuk, kararId, olusturma, silindi, drive, sha256 (Drive'a ulaşınca) }
 
    Oluşturulduktan sonra alanlar yalnız alanYaz ile değişir: kayit.an = { alan: değiştiği an } birleştirmenin ölçüsüdür.
@@ -50,6 +53,17 @@ export function alanYaz(kayit, alanlar) {
     kayit.an = { ...kayit.an, [ad]: an };
   }
   return kayit;
+}
+
+/** Toplantının bilgisi; kaydı yoksa açar */
+export function toplantiYaz(proje, gun, alanlar) {
+  proje.toplantilar ||= [];
+  let t = proje.toplantilar.find((x) => x.id === gun);
+  if (!t) {
+    t = { id: gun, olusturma: simdi() };
+    proje.toplantilar.push(t);
+  }
+  return alanYaz(t, alanlar);
 }
 
 /* ── Birleştirme: kapi/Kod.gs ile aynı kural (test/kapi.test.js ikisini karşılaştırır) ── */
@@ -102,6 +116,9 @@ export const metneCevir = (proje) => `${JSON.stringify(sirala(proje), null, 2)}\
 /** Bozuk yazılmış tek bir kayıt ekranları durdurmasın: gereken alanları yazı olmayan kayıt gösterilmez */
 const gecerli = (...alanlar) => (k) => !k.silindi && alanlar.every((a) => typeof k[a] === 'string');
 
+/** Türü yazılmamış kayıt ilk sürümdendir: o zaman her kayıt işaretlenebilirdi */
+export const turu = (kayit) => (kayit.tur === 'not' || kayit.tur === 'karar' ? kayit.tur : 'is');
+
 /** Yeni toplantı üstte; aynı toplantıda yazılış sırası */
 export const kararlar = (proje) => proje.kararlar.filter(gecerli('metin', 'tarih', 'olusturma'))
   .sort((a, b) => b.tarih.localeCompare(a.tarih) || a.olusturma.localeCompare(b.olusturma));
@@ -114,22 +131,31 @@ export function kapakFotosu(proje) {
   return hepsi.find((f) => f.id === proje.kapak) || hepsi[hepsi.length - 1] || null;
 }
 
-export const sonHareket = (proje) => [proje, ...proje.kararlar, ...proje.fotograflar]
+/** "Ali, Veli" → iki kişi */
+export const adlar = (metin) => (typeof metin === 'string' ? metin.split(',').map((s) => s.trim()).filter(Boolean) : []);
+export const sorumlular = (karar) => adlar(karar.sorumlu);
+export const katilanlar = (proje, gun) => adlar(((proje.toplantilar || []).find((t) => t.id === gun) || {}).katilanlar);
+
+/** Toplantı günleri, yenisi üstte: kaydı ya da katılanı olan her gün */
+export const toplantiGunleri = (proje) => [...new Set([
+  ...kararlar(proje).map((k) => k.tarih),
+  ...(proje.toplantilar || []).map((t) => t.id).filter((gun) => katilanlar(proje, gun).length)
+])].sort().reverse();
+
+export const sonHareket = (proje) => [proje, ...proje.kararlar, ...proje.fotograflar, ...(proje.toplantilar || [])]
   .flatMap((k) => [k.olusturma, ...Object.values(k.an || {})])
   .filter((an) => typeof an === 'string')
   .reduce((son, an) => (an > son ? an : son), '');
 
-/** "Ali, Veli" → iki kişi */
-export const sorumlular = (karar) => String(karar.sorumlu || '').split(',').map((s) => s.trim()).filter(Boolean);
+export const acikMi = (kayit) => turu(kayit) === 'is' && !kayit.yapildi;
+export const gecikti = (karar, bugun) => !!karar.termin && acikMi(karar) && karar.termin < bugun;
 
-export const gecikti = (karar, bugun) => !!karar.termin && !karar.yapildi && karar.termin < bugun;
-
-/** Süren projelerin yapılmamış kararları, proje proje; termini en yakın olan üstte, terminsizler sonda */
-export function acikKararlar(projeler, sorumlu = '') {
+/** Süren projelerin yapılmamış işleri, proje proje; termini en yakın olan üstte, terminsizler sonda */
+export function acikIsler(projeler, sorumlu = '') {
   const aranan = sade(sorumlu);
   const sira = (a, b) => String(a.termin || '9').localeCompare(String(b.termin || '9')) || a.tarih.localeCompare(b.tarih) || a.olusturma.localeCompare(b.olusturma);
   return projeler.filter((p) => !p.bitti)
-    .map((proje) => ({ proje, kararlar: kararlar(proje).filter((k) => !k.yapildi && (!aranan || sorumlular(k).some((s) => sade(s) === aranan))).sort(sira) }))
+    .map((proje) => ({ proje, kararlar: kararlar(proje).filter((k) => acikMi(k) && (!aranan || sorumlular(k).some((s) => sade(s) === aranan))).sort(sira) }))
     .filter((g) => g.kararlar.length)
     .sort((a, b) => sira(a.kararlar[0], b.kararlar[0]));
 }
@@ -145,4 +171,16 @@ export function ara(proje, sorgu) {
     return kalan.every((kelime) => metin.includes(kelime));
   });
   return karar ? { karar } : null;
+}
+
+/** Yöneticinin yapıştırdığı liste: satır, virgül ya da noktalı virgülle ayrılır, adresin yanında ad olabilir.
+    "Ali Yılmaz ali@example.com" → { ad: 'Ali Yılmaz', eposta }. Ad yoksa adresten türetilir: ali.yilmaz@… → Ali Yilmaz.
+    Adres bulunamayan parça { ad, eposta: '' } olarak döner */
+export function kisiListesi(metin) {
+  return String(metin || '').split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean).map((parca) => {
+    const eposta = (parca.match(/[^\s<>()"']+@[^\s<>()"']+/) || [''])[0];
+    const ad = parca.replace(eposta, '').replace(/[<>()"']/g, '').replace(/\s+/g, ' ').trim();
+    const turetilen = eposta.split('@')[0].split('+')[0].split(/[._-]+/).filter(Boolean).map((s) => s[0].toUpperCase() + s.slice(1)).join(' ');
+    return { ad: ad || turetilen, eposta: eposta.toLowerCase() };
+  });
 }

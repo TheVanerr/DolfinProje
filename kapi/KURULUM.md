@@ -36,7 +36,7 @@ Gereken: bir Gmail hesabı ve `DolfinProje-veri` deposunun sahibi olan GitHub he
 1. Adresi [js/ayar.js](../js/ayar.js) içindeki `KAPI = ''` satırında tırnakların arasına yazıp `main`'e gönderin. Adres gizli değildir: listede olmayan kişi onunla bir şey yapamaz.
 2. Uygulamayı açın, **kapıyı kurduğunuz Gmail adresiyle** girin.
 3. **Kapı ayarları** penceresi kendiliğinden açılır. Oradaki bağlantıyla GitHub anahtarını oluşturup yapıştırın.
-4. Sağ üstteki durum düğmesi → **Kişiler**: toplantıya katılanları ekleyin.
+4. Üstteki **Kişiler**: toplantıda yazacakların Gmail adreslerini alt alta yapıştırın, yetkiyi **Yazar** bırakıp **Ekle**'ye basın. Adınızı kendi satırınızdaki kalemden düzeltebilirsiniz.
 
 ## Güncelleme
 
