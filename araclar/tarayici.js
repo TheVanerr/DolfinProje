@@ -11,7 +11,8 @@ const ADAYLAR = [
 ];
 export const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** once: sayfanın kendi kodundan önce çalışacak betik · ek: tarayıcıya verilecek ek seçenekler · gorunur: ekran dışında gerçek pencere (konuşma tanıma görünmezde çalışmaz) */
+/** YAVAS=6: işlemciyi altıda bire düşürür; GitHub'ın yavaş makinesinde çıkan hatayı burada yakalamak için.
+    once: sayfanın kendi kodundan önce çalışacak betik · ek: tarayıcıya verilecek ek seçenekler · gorunur: ekran dışında gerçek pencere (konuşma tanıma görünmezde çalışmaz) */
 export async function tarayici({ en, boy, telefon = false, once = '', ek = [], gorunur = false }) {
   const program = ADAYLAR.find((a) => a && existsSync(a));
   if (!program) throw new Error('Chrome ya da Edge bulunamadı (CHROME değişkeniyle yolu verilebilir)');
@@ -52,6 +53,7 @@ export async function tarayici({ en, boy, telefon = false, once = '', ek = [], g
     if (m.error) b.olmadi(new Error(m.error.message)); else b.tamam(m.result);
   };
   for (const a of ['Page', 'Runtime', 'Log']) await g(`${a}.enable`);
+  if (process.env.YAVAS) await g('Emulation.setCPUThrottlingRate', { rate: Number(process.env.YAVAS) });
   if (once) await g('Page.addScriptToEvaluateOnNewDocument', { source: once });
   await g('Emulation.setDeviceMetricsOverride', { width: en, height: boy, deviceScaleFactor: 1, mobile: telefon });
   await g('Emulation.setTouchEmulationEnabled', { enabled: telefon });

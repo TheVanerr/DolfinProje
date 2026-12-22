@@ -155,10 +155,10 @@ async function gez(ad, { once = '', ...boyut }) {
     await pencere('kisiler', "document.querySelectorAll('.kisi').length >= 4");
     await t.tikla('#durum');
     await pencere('hesap');
-    const hesaptan = async (yazi, ne) => { await t.tikla('#durum'); await t.js(`[...document.querySelectorAll('dialog .ayar-dugme .btn')].find((b) => b.textContent === '${yazi}').click()`); await pencere(ne, `document.querySelector('dialog h2').textContent !== ''`); };
+    const hesaptan = async (yazi, ne) => { await t.tikla('#durum'); await t.js(`[...document.querySelectorAll('dialog[open] .ayar-dugme .btn')].find((b) => b.textContent === '${yazi}').click()`); await pencere(ne, `document.querySelector('dialog h2').textContent !== ''`); };
     // Ekipteki adın altına yazılan Gmail giriş izni verir
     await t.tikla('#durum');
-    await t.js("[...document.querySelectorAll('dialog .ayar-dugme .btn')].find((b) => b.textContent === 'Toplantı ekibi').click()");
+    await t.js("[...document.querySelectorAll('dialog[open] .ayar-dugme .btn')].find((b) => b.textContent === 'Toplantı ekibi').click()");
     await t.olana("document.querySelector('.adres[aria-label=\"Gmail: Ali Yılmaz\"]')?.value === 'ali@example.com'", 'adı tutan kişinin adresi görünmedi');
     await t.js("const g = document.querySelector('.adres[aria-label=\"Gmail: Murat Demir\"]'); g.value = 'Murat@example.com'; g.dispatchEvent(new Event('change'))");
     await t.olana("document.querySelectorAll('dialog[open]').length === 2", 'giriş izni sorusu');
@@ -212,7 +212,8 @@ async function gez(ad, { once = '', ...boyut }) {
     await t.olana("document.querySelector('.giris img')?.naturalWidth && document.querySelector('.giris input')", 'giriş ekranı');
     await bak('giris');
   } catch (e) {
-    sorunlar.push(`${ad} › ${yer} sonrası: ${e.message}`, ...t.hatalar);
+    const acik = await t.js("return [...document.querySelectorAll('dialog[open]')].map((d) => (d.querySelector('h2') || d).textContent.slice(0, 60)).join(' + ')").catch(() => '');
+    sorunlar.push(`${ad} › ${yer} sonrası: ${e.message}${acik && ` (açık pencere: ${acik})`}`, ...t.hatalar);
     writeFileSync(path.join(CIKTI, `${ad}-HATA.png`), await t.resim().catch(() => Buffer.alloc(0)));
   } finally {
     await t.kapat();

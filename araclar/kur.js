@@ -20,7 +20,8 @@ const google = (s) => `https://www.googleapis.com/auth/${s}`;
 const IZINLER = ['script.projects', 'script.deployments', 'script.webapp.deploy', 'drive.metadata.readonly', 'userinfo.email'].map(google);
 
 const oku = (dosya, yoksa) => { try { return JSON.parse(readFileSync(dosya, 'utf8')); } catch { return yoksa; } };
-const calisiyor = (metin) => metin.includes('kapısı çalışıyor') && !metin.includes('izinleri eksik');
+/** Dağıtımdan sonra Google bir süre eski sürümle de yanıt verir: beklenen sürüm aranır */
+const calisiyor = (metin, surum) => metin.includes(`kapısı çalışıyor (sürüm ${surum})`) && !metin.includes('izinleri eksik');
 
 /** clasp(args, dizin) → JSON · giris(dizin) · bak(adres) → metin · ac(adres) · yaz(satır) · bekle(ms). Testte taklitleri verilir. @returns { adres, yeni } */
 export async function kur({ kok, klasor, clasp, giris, bak, ac, yaz, bekle }) {
@@ -85,13 +86,19 @@ export async function kur({ kok, klasor, clasp, giris, bak, ac, yaz, bekle }) {
   const adres = `https://script.google.com/macros/s/${dagitim}/exec`;
 
   yaz('4/4  İzin');
+  const surum = /const SURUM = (\d+);/.exec(readFileSync(kaynak[0], 'utf8'))[1];
   let acik = false;
-  for (let i = 0; i < 3 && !acik; i++) { if (i) await bekle(3000); acik = calisiyor(await bak(adres)); }
+  for (let i = 0; i < 20 && !acik; i++) {
+    if (i) await bekle(3000);
+    const metin = await bak(adres);
+    acik = calisiyor(metin, surum);
+    if (metin.includes('izinleri eksik') || (i >= 2 && !metin.includes('kapısı çalışıyor'))) break; // izin gerekiyor, beklemek çözmez
+  }
   if (!acik) {
     yaz(`     SİZDE: açılan düzenleyicide üstteki Çalıştır'a basın, "İzinleri incele" deyip ${kim.email || 'aynı hesabı'} seçin.`);
     yaz('            Google uygulamayı doğrulamadığını söylerse: Gelişmiş → Dolfin Proje Kapısı\'na git. Bütün kutuları işaretleyip izin verin.');
     ac(`https://script.google.com/home/projects/${betik}/edit`);
-    for (let i = 0; i < 180 && !acik; i++) { await bekle(5000); acik = calisiyor(await bak(adres)); }
+    for (let i = 0; i < 180 && !acik; i++) { await bekle(5000); acik = calisiyor(await bak(adres), surum); }
     if (!acik) throw new Error('Kapı henüz yanıt vermiyor. İzni verdikten sonra aynı komutu yeniden çalıştırın.');
   }
   yaz('     kapı çalışıyor');
