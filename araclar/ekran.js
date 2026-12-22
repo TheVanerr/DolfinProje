@@ -48,6 +48,8 @@ async function gez(ad, { once = '', ...boyut }) {
     await t.tikla('.yaz .btn.ana');
     await t.olana(`[...document.querySelectorAll('.toplanti .karar-metin')].some((e) => e.textContent === ${JSON.stringify(metin)})`, `kayıt görünmedi: ${metin}`);
   };
+  // Önceki iletinin düğmesine basılmasın diye beklenen ileti aranır
+  const geriAl = async (ileti) => { await t.olana(`document.querySelector('#bildirim:not([hidden]) span')?.textContent === '${ileti}'`, ileti); await t.tikla('#bildirim .btn'); };
   const kim = async (adres) => {
     await t.js(`window.eski = 1; const s = document.querySelector('.test-cubuk select'); s.value = ${JSON.stringify(adres)}; s.dispatchEvent(new Event('change'))`);
     await t.olana("!window.eski && document.querySelector('.test-cubuk')", `${adres} olarak açılmadı`);
@@ -102,7 +104,7 @@ async function gez(ad, { once = '', ...boyut }) {
     await bak('fotograf-sil');
     await t.tikla('dialog[open] .btn.ana');
     await t.olana("document.querySelector('#bakici').hidden && location.hash === '#/p/ornek-otomotiv' && !document.querySelector('[href$=f-genel]')", 'fotoğraf silinmedi');
-    await t.tikla('#bildirim .btn');
+    await geriAl('Fotoğraf silindi');
     await t.olana("document.querySelector('.fotolar [href$=f-genel]')", 'silinen fotoğraf geri gelmedi');
     // Tutanaktaki fotoğraf
     const tutanak = await t.js("return [...document.querySelectorAll('.toplanti a.btn')][1].hash");
@@ -123,7 +125,7 @@ async function gez(ad, { once = '', ...boyut }) {
     await bak('toplanti-sil');
     await t.tikla('dialog[open] .btn.ana');
     await t.olana("!document.querySelector('.toplanti') && !document.querySelector('.foto')", 'toplantı silinmedi');
-    await t.tikla('#bildirim .btn');
+    await geriAl('Toplantı silindi');
     await t.olana("document.querySelectorAll('.toplanti .karar').length === 2 && document.querySelector('.toplanti h3').textContent.endsWith(', 14:30') && document.querySelector('.foto')", 'silinen toplantı geri gelmedi');
     await ac('#/yardim', "document.querySelectorAll('.y-bolum').length >= 10", 'yardim');
     await t.js("document.querySelector('.y-yaz textarea').value = 'Yardımda deneme'");
@@ -141,7 +143,7 @@ async function gez(ad, { once = '', ...boyut }) {
     if (await cumleYaz('2600104 projesini sil')) sorunlar.push(`${ad} › Proje silme düğmesi açılmadı`);
     await t.js("[...document.querySelectorAll('dialog')].pop().querySelector('.btn.ana').click()");
     await t.olana("location.hash === '#/' && document.querySelector('.kart') && !document.querySelector('.kart[href$=ornek-bos]')", 'proje silinmedi');
-    await t.tikla('#bildirim .btn');
+    await geriAl('Proje silindi');
     await t.olana("document.querySelector('.kart[href$=ornek-bos]')", 'silinen proje geri gelmedi');
     await ac('#/', "document.querySelector('.sayfa-bas .btn.ana')", 'liste');
     await t.tikla('.sayfa-bas .btn.ana');
