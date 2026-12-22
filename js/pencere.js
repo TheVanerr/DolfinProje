@@ -1,12 +1,13 @@
 /* Pencereler: proje bilgileri, hesap, kişiler, kapı ayarları */
 
 import { avatar, h, kisaGun, simge, tarihSaat } from './arac.js';
-import { alanYaz, kisiListesi, simdi, yeniProje } from './cekirdek.js';
-import { bildir, cagir, cihaziBosalt, depo, guvenli, kapili, kisiAdi, oturum, oturumYaz, yazabilir, yonetici } from './baglam.js';
+import { adlar, alanYaz, kayitKimligi, kisiListesi, sade, simdi, yeniProje } from './cekirdek.js';
+import { benimAdim, bildir, cagir, cihaziBosalt, depo, ekip, ekipAl, guvenli, kapili, kisiAdi, oturum, oturumYaz, yazabilir, yonetici } from './baglam.js';
 import { girisFormu } from './giris.js';
 import { sorunRaporu } from './gunluk.js';
 import { TEST } from './ortam.js';
 import { SURUM } from './surum.js';
+import { kuruluMu, telefondaAc, yukle } from './yukle.js';
 
 export function pencere(icerik) {
   let yazildi = false;
@@ -103,17 +104,54 @@ export function hesapPenceresi() {
   });
   const { ben } = oturum;
   const d = pencere(h('div', { class: 'pencere' },
-    h('div', { class: 'ben' }, avatar(ben.a), h('div', {}, h('h2', {}, ben.a), h('p', {}, `${ben.e} · ${YETKI[ben.y]}`))),
+    h('div', { class: 'ben' }, avatar(benimAdim()), h('div', {}, h('h2', {}, benimAdim()), h('p', {}, `${ben.e} · ${YETKI[ben.y]}`))),
     h('p', {}, s.son ? `Son eşitleme: ${tarihSaat(s.son)}.` : 'Henüz eşitlenmedi.', s.bekleyen ? ` Gönderilmeyi bekleyen: ${s.bekleyen}.` : ''),
     s.mesaj && h('p', { class: 'hata-metni' }, s.mesaj),
-    yonetici() && h('div', { class: 'satir-dugme' },
-      dugme('Kişiler', () => { d.close(); kisilerPenceresi(); }),
-      dugme('Kapı ayarları', () => { d.close(); kapiPenceresi(); })),
+    h('div', { class: 'ayar-dugme' },
+      yazabilir() && dugme([simge('kisiler'), 'Toplantı ekibi'], () => { d.close(); ekipPenceresi(); }),
+      yonetici() && dugme([simge('kisi'), 'Kişiler'], () => { d.close(); kisilerPenceresi(); }),
+      !kuruluMu() && dugme([simge('indir'), 'Uygulamayı yükle'], () => { d.close(); yukle(); }),
+      dugme([simge('telefon'), 'Telefonda aç'], () => { d.close(); telefondaAc(); }),
+      yonetici() && dugme([simge('karar'), 'Kapı ayarları'], () => { d.close(); kapiPenceresi(); })),
     gelistirme(),
     h('div', { class: 'pencere-alt' },
       dugme('Çıkış yap', cik, 'sade tehlike solda'),
       dugme('Kapat', () => d.close()),
       dugme('Şimdi eşitle', guvenli(async () => { d.close(); await depo.hatalariSifirla(); await depo.esitle(); }), 'ana'))));
+}
+
+/* ── Toplantı ekibi: katılan ve sorumlu seçilirken görünenler. Giriş izniyle ilgisi yoktur ── */
+
+export function ekipPenceresi() {
+  const liste = h('div', { class: 'kisiler' });
+  const yeni = h('textarea', { class: 'girdi', rows: 2, autocomplete: 'off', placeholder: 'Ad Soyad\nbirkaç kişi için alt alta ya da virgülle' });
+  const degistir = async (fn) => { await depo.ekipDegistir(fn); await ekipAl(); ciz(); };
+  const uye = (id, alanlar) => degistir((e) => alanYaz(e.uyeler.find((u) => u.id === id), alanlar));
+  function ciz() {
+    liste.replaceChildren(...(ekip.length ? ekip.map((u) => h('div', { class: 'kisi' }, avatar(u.ad),
+      h('input', { class: 'girdi', value: u.ad, maxLength: 60, 'aria-label': `Ad: ${u.ad}`, onchange: guvenli(async (e) => {
+        const ad = e.target.value.replace(/,/g, ' ').trim();
+        if (ad) await uye(u.id, { ad }); else ciz();
+      }) }),
+      h('button', { type: 'button', class: 'simge-btn', title: 'Çıkar', 'aria-label': `Çıkar: ${u.ad}`, onclick: guvenli(async () => {
+        await uye(u.id, { silindi: true });
+        bildir(`${u.ad} çıkarıldı`, { dugme: 'Geri al', tikla: guvenli(() => uye(u.id, { silindi: false })), sure: 8000 });
+      }) }, simge('sil')))) : [h('p', {}, 'Henüz kimse yok.')]));
+  }
+  const d = pencere(h('form', { class: 'pencere', onsubmit: guvenli(async (e) => {
+    e.preventDefault();
+    const eklenen = adlar(yeni.value.replace(/\n/g, ',')).filter((ad) => !ekip.some((u) => sade(u.ad) === sade(ad)));
+    if (eklenen.length) {
+      await degistir((k) => eklenen.forEach((ad, i) => {
+        const an = new Date(Date.parse(simdi()) + i).toISOString(); // yazılış sırası korunur
+        k.uyeler.push({ id: kayitKimligi(an), ad: ad.slice(0, 60), olusturma: an });
+      }));
+    }
+    yeni.value = '';
+  }) }, h('h2', {}, 'Toplantı ekibi'),
+  h('p', {}, 'Katılanlar ve sorumlu seçilirken bu kişiler görünür. Adı düzeltmek için üstüne yazın. Çıkarılan kişinin eski kayıtları durur.'), liste, yeni,
+  h('div', { class: 'pencere-alt' }, dugme('Kapat', () => d.close()), h('button', { class: 'btn ana' }, 'Ekle'))));
+  ciz();
 }
 
 /* ── Kişiler (yönetici) ── */

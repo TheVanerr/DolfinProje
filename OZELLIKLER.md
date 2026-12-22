@@ -9,7 +9,11 @@
 
 **Toplantı**
 - Yazılan her satır Not, Karar ya da İş'tir; Enter ile kaydedilir, yazılan taslak sayfa kapansa da kaybolmaz
-- Katılanlar dokunarak seçilir, listede olmayan (ör. müşteri) elle yazılır
+- Katılanlar ekip listesinden yüzlere dokunarak seçilir; "Herkes" tek dokunuş, listede olmayan (ör. müşteri) elle yazılır
+- Sesle yazma: Türkçe konuşma yazıya çevrilir, "virgül", "nokta", "yeni satır" ve "kaydet" anlaşılır
+- İşte sorumlu ve termin (yarın, 1 hafta…) tek dokunuşla seçilir
+- Toplantılar türe göre süzülür: yalnız kararlar, işler ya da notlar
+- Aynı makine modelinin önceki projelerinde alınan kararlar proje sayfasında durur
 - Önceki toplantılardan açık kalan işler yazma kutusunun üstünde durur
 - Birkaç kişi birlikte yazar, yazılanlar yaklaşık 15 saniyede öbür ekranlara gelir
 - Tutanak: Dolfin başlıklı; kararlar, işler, görüşülenler ve fotoğraflar. Yazdırılır, PDF olarak kaydedilir ya da düz yazı olarak paylaşılır (WhatsApp, e-posta)
@@ -19,10 +23,11 @@
 **Yapılacaklar**
 - Süren bütün projelerin açık işleri tek sayfada, üç sütunda: gecikmiş, bu hafta, daha sonra
 - Sorumluya göre süzülür ("Benim işlerim"), geciken kırmızı görünür
+- Görünen işler Excel dosyası olarak indirilir
 
 **Fotoğraf**
 - Orijinal dosya hiç değişmeden saklanır: sıkıştırma ve küçültme yok, yerine ulaştığı özetiyle doğrulanır (fotoğraf başına en çok 100 MB)
-- Kamera, galeri, sürükle bırak ya da yapıştırma ile eklenir
+- Kamera, galeri, sürükle bırak ya da yapıştırma ile eklenir; Android'de galeriden "Paylaş → Dolfin Proje" ile de
 - Tam ekran, yakınlaştırma, orijinali indirme, proje kapağı seçme
 - Bağlantı koparsa yükleme kaldığı yerden sürer
 
@@ -33,7 +38,8 @@
 - Yönetici birkaç Gmail adresini bir kerede yapıştırıp ekler
 
 **Çalışma**
-- Telefona ve bilgisayara uygulama olarak yüklenir, internet yokken de yazılır
+- Telefona, tablete ve bilgisayara uygulama olarak yüklenir ("Yükle" düğmesi, karekodla telefonda açma), internet yokken de yazılır
+- Toplantı kutusu kullanılırken telefonun ekranı kararmaz; ana ekrandaki simgede geciken iş sayısı görünür (destekleyen cihazda)
 - İki kişi aynı kayda aynı anda dokunursa ikisinin değişikliği de kalır
 - Her kayıt, yazan kişinin adıyla Git geçmişine girer
 - GitHub anahtarının süresi, Drive'da kalan yer ve kapı sorunları yöneticiye bildirilir
@@ -51,10 +57,8 @@
 | | Özellik | Ne sağlar |
 |---|---|---|
 | 1 | Haftalık e-posta | Her sorumluya pazartesi sabahı açık ve geciken işleri |
-| 2 | Aynı modelin eski kararları | Yeni KBN projesi açılırken önceki KBN toplantılarında alınan kararlar yanda görünür |
-| 3 | Kaydın geçmişi | Kim, ne zaman, neyi değiştirdi (bilgi Git'te birikiyor, yalnız ekranı eksik) |
-| 4 | Fotoğrafa açıklama ve ok/daire çizme | Orijinal bozulmaz, çizim ayrı saklanır |
-| 5 | Dosya ekleme | PDF, DXF, video |
-| 6 | Çöp kutusu | Silinenleri görme, geri alma, kalıcı silme |
-| 7 | Seri no ile bağlantı ve karekod | DOCX makine sayfasından ya da makinenin etiketinden projeye geçiş |
-| 8 | Excel'e aktarma | İş listesini dışarıda kullanma |
+| 2 | Kaydın geçmişi | Kim, ne zaman, neyi değiştirdi (bilgi Git'te birikiyor, yalnız ekranı eksik) |
+| 3 | Fotoğrafa açıklama ve ok/daire çizme | Orijinal bozulmaz, çizim ayrı saklanır |
+| 4 | Dosya ekleme | PDF, DXF, video |
+| 5 | Çöp kutusu | Silinenleri görme, geri alma, kalıcı silme |
+| 6 | Seri no ile bağlantı ve karekod | DOCX makine sayfasından ya da makinenin etiketinden projeye geçiş |

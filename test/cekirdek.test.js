@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { acikIsler, alanYaz, ara, birlestir, gecikti, isGruplari, kapakFotosu, kararlar, katilanlar, kisiListesi, metneCevir, projeKimligi, sade, sonHareket, sorumlular, toplantiGunleri, toplantiYaz, yeniProje } from '../js/cekirdek.js';
+import { acikIsler, alanYaz, ara, birlestir, gecikti, isGruplari, kapakFotosu, kararlar, modelinKararlari, katilanlar, kisiListesi, metneCevir, projeKimligi, sade, sonHareket, sorumlular, toplantiGunleri, toplantiYaz, yeniProje } from '../js/cekirdek.js';
 
 const karar = (id, metin, ek) => ({ id, tarih: '2026-01-01', metin, olusturma: '2026-01-01T10:00:00.000Z', ...ek });
 const proje = (ek) => ({ ...yeniProje({ seriNo: '1234567', firma: 'Örnek A', model: 'KBN 1B' }), ...ek });
@@ -137,4 +137,11 @@ test('iş grupları: dün gecikmiş, 7. gün bu hafta, 8. gün ve terminsiz sonr
   const g = isGruplari([p], '2026-12-30');
   assert.deepEqual([g.geciken, g.yakin, g.sonra].map((l) => l.map((x) => x.kayit.id)), [['a'], ['c', 'b'], ['e', 'd']]);
   assert.equal(isGruplari([p], '2026-12-30', 'ali').sonra.length, 0);
+});
+
+test('aynı modelin öteki projelerdeki kararları, yenisi üstte', () => {
+  const p = (id, model, ...l) => ({ id, model, fotograflar: [], kararlar: l.map(([tur, metin, gun]) => ({ id: metin, tur, metin, tarih: gun, olusturma: `${gun}T08:00:00.000Z` })) });
+  const bu = p('a', 'KBN 1B', ['karar', 'kendi', '2026-01-05']);
+  const hepsi = [bu, p('b', 'kbn-1b', ['karar', 'eski', '2026-01-01'], ['not', 'not', '2026-01-02']), p('c', 'KBN 1B', ['karar', 'yeni', '2026-01-03']), p('d', 'KBN 2', ['karar', 'başka', '2026-01-04'])];
+  assert.deepEqual(modelinKararlari(hepsi, bu).map((x) => x.kayit.metin), ['yeni', 'eski']);
 });

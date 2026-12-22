@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { base64, baytlar, kapiKur } from '../js/kapi.js';
 import { bellekYerel } from '../js/yerel.js';
 import { depoKur } from '../js/depo.js';
-import { alanYaz, kararlar, katilanlar, saatAyarla, simdi, toplantiYaz, yeniProje } from '../js/cekirdek.js';
+import { alanYaz, ekipUyeleri, kararlar, katilanlar, saatAyarla, simdi, toplantiYaz, yeniProje } from '../js/cekirdek.js';
 import { sahteKapi } from './sahte-google.js';
 
 const PARCA = 256 * 1024;
@@ -557,4 +557,25 @@ test('kayıt türü ve katılanlar kapı yeniden dağıtılmadan karşıya geçe
   assert.deepEqual(katilanlar(await a.proje(p.id), '2026-01-01'), ['Ali', 'Veli']);
   assert.equal(k.github.proje(p.id).toplantilar.length, 1);
   assert.equal(a.durum().bekleyen, 0);
+});
+
+test('ekip listesi projelerle eşitlenir, projelerin arasında görünmez; iki cihazın eklediği birleşir', async () => {
+  const k = kurulu();
+  const a = cihaz(k);
+  const b = cihaz(k);
+  const ekle = (d, ad, i) => d.ekipDegistir((e) => e.uyeler.push({ id: `u${i}`, ad, olusturma: `2026-01-01T00:00:0${i}.000Z` }));
+  await ekle(a, 'Ali Yılmaz', 1);
+  await ekle(b, 'Ayşe Kaya', 2);
+  await a.esitle();
+  await b.esitle();
+  await a.esitle();
+  for (const d of [a, b]) {
+    assert.deepEqual(ekipUyeleri(await d.ekip()).map((u) => u.ad), ['Ali Yılmaz', 'Ayşe Kaya']);
+    assert.deepEqual(await d.projeler(), []);
+    assert.equal(d.durum().bekleyen, 0);
+  }
+  await b.ekipDegistir((e) => { alanYaz(e.uyeler.find((u) => u.id === 'u1'), { silindi: true }); alanYaz(e.uyeler.find((u) => u.id === 'u2'), { hesap: 'ayse@example.com' }); });
+  await b.esitle();
+  await a.esitle();
+  assert.deepEqual(ekipUyeleri(await a.ekip()).map((u) => [u.ad, u.hesap]), [['Ayşe Kaya', 'ayse@example.com']]);
 });

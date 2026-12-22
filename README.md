@@ -6,11 +6,15 @@ Adres: **https://thevanerr.github.io/DolfinProje/**
 ## Toplantıda
 
 1. Projeyi açın (yoksa **Yeni proje**: seri no, firma, makine modeli). Üstte önceki toplantılardan açık kalan işler durur.
-2. **Katılanlar**'dan toplantıdakilere dokunun.
-3. Konuşulanı yazıp Enter'a basın. Türünü üstten seçin: **Not** (konuşulan), **Karar**, **İş** (sorumlusu ve termini olur, yapılınca işaretlenir). Fotoğraf eklenebilir ya da yapıştırılabilir.
+2. Toplantıdakilerin yüzüne dokunun (**Herkes** hepsini seçer, **Başka** listede olmayanı ekler).
+3. Konuşulanı yazıp Enter'a basın ya da **Sesle yaz** deyip konuşun; "kaydet" deyince kaydedilir. Türünü üstten seçin: **Not** (konuşulan), **Karar**, **İş** (sorumlusu ve termini olur, yapılınca işaretlenir). Fotoğraf eklenebilir ya da yapıştırılabilir.
 4. Bitince **Tutanak**: Dolfin başlıklı sayfa yazdırılır, PDF olarak kaydedilir ya da yazı olarak paylaşılır.
 
 Birkaç kişi aynı anda yazabilir; yazılanlar öbür ekranlara yaklaşık 15 saniyede gelir. Bütün projelerin açık işleri **Yapılacaklar** sayfasındadır.
+
+**Toplantı ekibi** (sağ üstteki durum düğmesi): katılan ve sorumlu seçilirken görünen adlar. Giriş izni ayrıdır, onu yönetici **Kişiler**'den verir.
+
+**Sesle yazma** en iyi Chrome'da çalışır ve internet ister. Uygulama sesi kaydetmez; tarayıcı, yazıya çevirmek için sesi kendi hizmetine (Google, Microsoft ya da Apple) gönderir. iPhone'da ana ekrandaki uygulamada açılmazsa klavyedeki mikrofon kullanılır.
 
 Bütün özellikler ve sıradakiler: [OZELLIKLER.md](OZELLIKLER.md)
 
@@ -36,7 +40,8 @@ Kapının ilk kurulumu: [kapi/KURULUM.md](kapi/KURULUM.md). Kurulana kadar uygul
 
 ## Cihaza yükleme
 
-- Android / Windows (Chrome, Edge): adres çubuğundaki ya da menüdeki **Uygulamayı yükle**
+- Bilgisayardan telefona ya da tablete: durum düğmesi → **Telefonda aç**, çıkan karekodu kamerayla okutun
+- Android / Windows (Chrome, Edge): durum düğmesi → **Uygulamayı yükle**
 - iPhone (Safari): Paylaş → **Ana Ekrana Ekle**. Kamerayla çekilecek fotoğrafı önce Kamera uygulamasıyla çekip galeriden seçmek en iyi kaliteyi verir.
 
 ## Geliştirme

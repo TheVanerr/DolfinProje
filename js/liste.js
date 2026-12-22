@@ -1,11 +1,13 @@
 /* Listeler: projeler (#/) ve bütün projelerin açık işleri (#/acik) */
 
-import { avatarlar, bugun, gunYaz, h, kisaGun, simge } from './arac.js';
-import { acikIsler, acikMi, ara, fotograflar, gecikti, isGruplari, kapakFotosu, kararlar, sade, sonHareket, sorumlular, toplantiGunleri, turu } from './cekirdek.js';
-import { depo, guvenli, ilkEsitleme, oturum, yazabilir } from './baglam.js';
+import { avatar, avatarlar, bugun, gunYaz, h, kisaGun, simge } from './arac.js';
+import { acikIsler, acikMi, ara, alanYaz, fotograflar, gecikti, isGruplari, kapakFotosu, kararlar, sade, sonHareket, sorumlular, toplantiGunleri, turu } from './cekirdek.js';
+import { benimAdim, bildir, depo, ekip, guvenli, ilkEsitleme, oturum, yazabilir } from './baglam.js';
 import { resimKoy } from './fotolar.js';
 import { kararBilgisi, tik } from './karar.js';
+import { AD } from './ortam.js';
 import { yeniProjeDugmesi } from './pencere.js';
+import { yuklemeDinle, yuklemeKarti } from './yukle.js';
 
 /* ── Projeler ── */
 
@@ -47,7 +49,25 @@ function ozetKartlari(hepsi) {
   ];
 }
 
+const BEN_DEGIL = `${AD}_ekipte_yok`;
+/** Ekipte adını henüz seçmemiş kişiye bir kez sorulur: yazdıklarında ve "Benim işlerim"de o ad kullanılır */
+function benKimim() {
+  const { ben } = oturum;
+  const bos = ekip.filter((u) => !u.hesap);
+  if (!ben || !yazabilir() || !bos.length || ekip.some((u) => u.hesap === ben.e) || localStorage.getItem(BEN_DEGIL)) return '';
+  const kart = h('div', { class: 'oneri ben-kimim' }, h('div', {}, h('strong', {}, 'Siz hangisisiniz?'), h('p', {}, 'Bir kez seçin; yazdıklarınızda ve işlerinizde bu ad görünür.')),
+    h('div', { class: 'cipler' }, bos.map((u) => h('button', { type: 'button', class: 'cip', onclick: guvenli(async () => {
+      await depo.ekipDegistir((e) => alanYaz(e.uyeler.find((x) => x.id === u.id), { hesap: ben.e }));
+      bildir(`Merhaba ${u.ad}`);
+    }) }, avatar(u.ad), h('b', {}, u.ad))),
+    h('button', { type: 'button', class: 'cip', onclick: () => { localStorage.setItem(BEN_DEGIL, '1'); kart.remove(); } }, h('b', {}, 'Listede yokum'))));
+  return kart;
+}
+
 export function listeSayfasi(kok) {
+  const oneri = h('div');
+  const oneriCiz = () => oneri.replaceChildren(benKimim() || yuklemeKarti() || '');
+  yuklemeDinle(oneriCiz);
   const kutu = h('div');
   const ozetler = h('div', { class: 'ozetler' });
   const selam = h('h1');
@@ -58,7 +78,8 @@ export function listeSayfasi(kok) {
     async ciz() {
       const hepsi = (await depo.projeler()).sort((a, b) => sonHareket(b).localeCompare(sonHareket(a)));
       if (sayfa.kapandi) return;
-      const ad = ((oturum.ben || {}).a || '').split(' ')[0];
+      const ad = benimAdim().split(' ')[0];
+      oneriCiz();
       selam.textContent = ad ? `Merhaba ${ad}` : 'Projeler';
       ozetler.hidden = !hepsi.length;
       ozetler.replaceChildren(...ozetKartlari(hepsi));
@@ -86,7 +107,7 @@ export function listeSayfasi(kok) {
   };
   kok.replaceChildren(
     h('div', { class: 'sayfa-bas' }, h('div', {}, selam, h('p', {}, gunYaz(bugun()))), yeniProjeDugmesi()),
-    ozetler,
+    oneri, ozetler,
     h('div', { class: 'arac' },
       h('label', { class: 'arama' }, simge('ara'), h('input', { type: 'search', class: 'girdi', value: sorgu, placeholder: 'Proje ya da toplantı ara', 'aria-label': 'Ara', oninput: (e) => { sorgu = e.target.value; guvenli(sayfa.ciz)(); } })),
       secim),
@@ -96,12 +117,27 @@ export function listeSayfasi(kok) {
 
 /* ── Yapılacaklar: aciliyetine göre üç sütun ── */
 
+/** Türkçe Excel'in çift tıklayınca düzgün açtığı biçim: noktalı virgül, UTF-8 işareti */
+export function isTablosu(liste) {
+  // Formül gibi başlayan yazı Excel'de çalışmasın
+  const hucre = (v) => `"${String(v || '').replace(/^[=+\-@\t]/, "'$&").replace(/"/g, '""')}"`;
+  return `\ufeff${[['Seri no', 'Firma', 'Model', 'İş', 'Sorumlu', 'Termin', 'Toplantı'], ...liste.map(({ proje: p, kayit: k }) => [p.seriNo, p.firma, p.model, k.metin, k.sorumlu, k.termin && kisaGun(k.termin), kisaGun(k.tarih)])]
+    .map((s) => s.map(hucre).join(';')).join('\r\n')}\r\n`;
+}
+function indir(ad, metin) {
+  const a = h('a', { href: URL.createObjectURL(new Blob([metin], { type: 'text/csv' })), download: ad });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
 let secilen = '';
 
 export function acikSayfasi(kok) {
   const sec = h('select', { class: 'girdi', 'aria-label': 'Sorumlu', onchange: () => { secilen = sec.value; guvenli(sayfa.ciz)(); } });
   const alt = h('p');
   const kutu = h('div');
+  let gosterilen = [];
+  const excel = h('button', { type: 'button', class: 'btn', title: 'Görünen işleri Excel dosyası olarak indir', onclick: () => indir(`Yapılacaklar ${bugun()}.csv`, isTablosu(gosterilen)) }, simge('tablo'), 'Excel');
   const isKarti = ({ proje: p, kayit: k }) => h('div', { class: 'karar is' }, tik(p.id, k, true),
     h('div', {}, h('a', { class: 'karar-metin', href: `#/p/${p.id}/k/${k.id}` }, k.metin), kararBilgisi(k, { yazan: false }),
       h('a', { class: 'is-proje', href: `#/p/${p.id}` }, h('strong', {}, p.seriNo), ` ${p.firma}`)));
@@ -114,11 +150,13 @@ export function acikSayfasi(kok) {
       const kisiler = new Map(acikIsler(projeler).flatMap((g) => g.kararlar.flatMap(sorumlular)).map((s) => [sade(s), s]));
       if (!kisiler.has(sade(secilen))) secilen = '';
       sec.hidden = !kisiler.size;
-      const benim = kisiler.get(sade((oturum.ben || {}).a));
+      const benim = kisiler.get(sade(benimAdim()));
       if (benim) kisiler.delete(sade(benim));
       sec.replaceChildren(h('option', { value: '' }, 'Bütün sorumlular'), benim ? h('option', { value: benim }, 'Benim işlerim') : '', ...[...kisiler.values()].sort((a, b) => a.localeCompare(b, 'tr')).map((s) => h('option', { value: s }, s)));
       sec.value = secilen;
       const g = isGruplari(projeler, bugun(), secilen);
+      gosterilen = [...g.geciken, ...g.yakin, ...g.sonra];
+      excel.hidden = !gosterilen.length;
       const toplam = g.geciken.length + g.yakin.length + g.sonra.length;
       alt.textContent = toplam ? `${toplam} açık iş` : '';
       kutu.className = toplam ? 'pano' : 'bos';
@@ -128,6 +166,6 @@ export function acikSayfasi(kok) {
         : ilkEsitleme() && !projeler.length ? ['İşler alınıyor…'] : [h('strong', {}, 'Açık iş yok'), 'Toplantılarda “İş” olarak yazılanlar bütün projelerden burada toplanır.']));
     }
   };
-  kok.replaceChildren(h('div', { class: 'sayfa-bas' }, h('div', {}, h('h1', {}, 'Yapılacaklar'), alt), sec), kutu);
+  kok.replaceChildren(h('div', { class: 'sayfa-bas' }, h('div', {}, h('h1', {}, 'Yapılacaklar'), alt), h('div', { class: 'satir-dugme' }, sec, excel)), kutu);
   return sayfa;
 }

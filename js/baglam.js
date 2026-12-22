@@ -2,6 +2,7 @@
 
 import { KAPI } from './ayar.js';
 import { h } from './arac.js';
+import { ekipUyeleri } from './cekirdek.js';
 import { hataYaz } from './gunluk.js';
 import { kapiKur } from './kapi.js';
 import { AD, ADRES, TEST } from './ortam.js';
@@ -21,7 +22,13 @@ export function oturumYaz(yama) {
 }
 export const yazabilir = () => !oturum.ben || oturum.ben.y !== 'okur';
 export const yonetici = () => !!oturum.ben && oturum.ben.y === 'yonetici';
-export const kisiAdi = (adres) => ((oturum.kisiler || []).find((k) => k.e === adres) || {}).a || String(adres || '').split('@')[0];
+/** Ekip listesi (eşitlenen kayıt); ekranlar beklemesin diye bellekte durur, ekipAl tazeler */
+export let ekip = [];
+export const ekipAl = async () => { ekip = ekipUyeleri(await depo.ekip()); };
+/** Ekipte kendini seçmiş kişinin adı oradan gelir, yoksa giriş listesindeki ad */
+export const kisiAdi = (adres) => (ekip.find((u) => u.hesap === adres) || {}).ad || ((oturum.kisiler || []).find((k) => k.e === adres) || {}).a || String(adres || '').split('@')[0];
+
+export const benimAdim = () => (oturum.ben ? kisiAdi(oturum.ben.e) || oturum.ben.a : '');
 
 /** Test modunda kapının yerine geçen; asıl uygulamada null ve dosyaları hiç yüklenmez */
 export const testModu = TEST ? await (await import('./testmodu.js')).testModu({ oturum, oturumYaz }) : null;

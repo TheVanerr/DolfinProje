@@ -6,7 +6,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { KOK, sunucu } from './sunucu.js';
-import { tarayici } from './tarayici.js';
+import { bekle, tarayici } from './tarayici.js';
 
 const CIKTI = path.join(KOK, 'ekran');
 rmSync(CIKTI, { recursive: true, force: true });
@@ -14,8 +14,16 @@ mkdirSync(CIKTI);
 const s = await sunucu({ kapi: () => ({ doPost: () => '{}' }) }); // test modu bu kapıyı kullanmaz, yalnız giriş ekranı açılsın diye var
 const sorunlar = [];
 
+// Görünmez tarayıcıda konuşma tanıma yoktur: söylenen, window.soyle(…) ile verilir (tek sonuç, sonra oturum biter)
+const KONUSMA = `window.SpeechRecognition = window.webkitSpeechRecognition = class {
+  start() { window.dinleyen = this; }
+  stop() { setTimeout(() => this.onend && this.onend(), 10); }
+  abort() { this.stop(); }
+};
+window.soyle = (transcript) => { const o = window.dinleyen; const s = [{ transcript, confidence: 0.9 }]; s.isFinal = true; o.onresult({ results: [s], resultIndex: 0 }); o.stop(); };`;
+
 async function gez(ad, boyut) {
-  const t = await tarayici(boyut);
+  const t = await tarayici({ ...boyut, once: KONUSMA });
   let sira = 0;
   let yer = 'açılış';
   const bak = async (ne) => {
@@ -23,6 +31,8 @@ async function gez(ad, boyut) {
     sira += 1;
     const tasma = await t.js('return document.documentElement.scrollWidth - document.documentElement.clientWidth'); // innerWidth telefonda taşan içerikle birlikte büyür
     if (tasma > 0) sorunlar.push(`${ad} › ${ne}: sayfa ${tasma} px yana taşıyor`);
+    const bozuk = await t.js('return [...document.images].filter((i) => i.complete && !i.naturalWidth && i.getClientRects().length).map((i) => i.src)');
+    if (bozuk.length) sorunlar.push(`${ad} › ${ne}: resim açılmıyor: ${bozuk.join(', ')}`);
     for (const h of t.hatalar.splice(0)) sorunlar.push(`${ad} › ${ne}: ${h}`);
     writeFileSync(path.join(CIKTI, `${ad}-${String(sira).padStart(2, '0')}-${ne}.png`), await t.resim());
   };
@@ -46,10 +56,24 @@ async function gez(ad, boyut) {
     await bak('projeler');
     await ac('#/acik', "document.querySelectorAll('.karar').length", 'yapilacaklar');
     await ac('#/p/ornek-otomotiv', "document.querySelector('.yaz') && document.querySelector('.foto img')", 'proje');
-    await t.tikla('.katilan summary');
+    await t.tikla('.yuzler .yuz[aria-label="Murat Demir"]');
+    await t.olana("document.querySelector('.yuzler .yuz[aria-label=\"Murat Demir\"]').getAttribute('aria-pressed') === 'true' && document.querySelector('.katilan-ozet').textContent === '3 kişi'", 'katılan seçilmedi');
     await t.tikla('.kalan summary');
     await kayit('not', 'Denetim notu');
+    await t.tikla('.yaz [data-tur=is]');
+    await t.tikla('.ek-alanlar .cip[aria-label="Ayşe Kaya"]');
+    await t.tikla('.ek-alanlar .cipler > .cip:not([aria-label]):not(.ek)');
     await kayit('is', 'Denetim işi');
+    await t.olana("[...document.querySelectorAll('.toplanti .karar')].some((e) => e.innerText.includes('Denetim işi') && e.innerText.includes('Ayşe Kaya') && e.querySelector('[title=Termin]'))", 'sorumlu ya da termin yazılmadı');
+    // Sesle: söylenen kutuya yazılır, "kaydet" deyince kayıt olur
+    await t.tikla('.yaz .mikrofon');
+    await t.js("soyle('sesle yazılan iş virgül deneme')");
+    await t.olana("document.querySelector('.yaz textarea').value === 'Sesle yazılan iş, deneme'", 'söylenen yazılmadı');
+    await bak('sesle-yazma');
+    await bekle(400);
+    await t.js("soyle('kaydet')");
+    await t.olana("[...document.querySelectorAll('.toplanti .karar-metin')].some((e) => e.textContent === 'Sesle yazılan iş, deneme') && !document.querySelector('.yaz textarea').value", 'sesle kaydedilmedi');
+    await t.tikla('.yaz .mikrofon');
     await t.olana(ESITLENDI, 'eşitlenmedi');
     await bak('proje-yazildi');
     await t.tikla('.toplanti .karar .simge-btn');
@@ -64,10 +88,24 @@ async function gez(ad, boyut) {
     await ac('#/', "document.querySelector('.sayfa-bas .btn.ana')", 'liste');
     await t.tikla('.sayfa-bas .btn.ana');
     await pencere('yeni-proje');
+    await t.js("location.hash = '#/yeni'"); // ana ekran kısayolu
+    await t.olana("document.querySelector('dialog[open] input[name=seriNo]') && location.hash === '#/'", 'yeni proje kısayolu');
+    await t.js("document.querySelectorAll('dialog').forEach((d) => d.close())");
+    const tablo = await t.js("return (await import('./js/liste.js')).isTablosu([{ proje: { seriNo: '1', firma: 'A;B', model: 'M' }, kayit: { metin: '=1+1\\n\"x\"', tarih: '2026-01-02' } }])");
+    if (!tablo.startsWith('\ufeff"Seri no";') || !tablo.includes(`"1";"A;B";"M";"'=1+1\n""x""";"";"";"02.01.2026"`)) sorunlar.push(`${ad} › Excel dosyası bozuk: ${tablo}`);
     await t.tikla('#kisiler');
     await pencere('kisiler', "document.querySelectorAll('.kisi').length >= 4");
     await t.tikla('#durum');
     await pencere('hesap');
+    const hesaptan = async (yazi, ne) => { await t.tikla('#durum'); await t.js(`[...document.querySelectorAll('dialog .ayar-dugme .btn')].find((b) => b.textContent === '${yazi}').click()`); await pencere(ne, `document.querySelector('dialog h2').textContent !== ''`); };
+    await hesaptan('Toplantı ekibi', 'ekip');
+    await hesaptan('Uygulamayı yükle', 'yukleme');
+    await hesaptan('Telefonda aç', 'karekod');
+    // Galeriden paylaşılan fotoğraf: sw.js karşılar, sayfa projeyi sorar
+    await t.js("await navigator.serviceWorker.ready; if (!navigator.serviceWorker.controller) await new Promise((r) => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true })); const f = new FormData(); f.append('fotograf', new File([await (await fetch('assets/simge-192.png')).blob()], 'Paylaşılan ğ.png', { type: 'image/png' })); await fetch('paylas', { method: 'POST', body: f });");
+    await ac('#/paylas', "document.querySelector('.secenek')", 'paylasilan');
+    await t.js("[...document.querySelectorAll('.secenek')].find((b) => b.textContent.includes('2600102')).click()");
+    await t.olana("location.hash === '#/p/ornek-rulman' && [...document.querySelectorAll('.foto')].some((e) => e.getAttribute('aria-label').includes('Paylaşılan ğ.png'))", 'paylaşılan fotoğraf eklenmedi');
     // Bağlantı yokken yazılan bekler, bağlantı gelince gider
     await t.js("location.hash = '#/p/ornek-rulman'");
     await t.olana("document.querySelector('h1')?.textContent === '2600102'", 'rulman projesi');
@@ -79,6 +117,11 @@ async function gez(ad, boyut) {
     await t.olana(ESITLENDI, 'bağlantı gelince gitmedi');
     await t.js("[...document.querySelectorAll('.test-cubuk button')].find((b) => b.textContent === 'Başkası yazsın').click()");
     await t.olana("document.querySelector('.toplantilar, .karar-bolum').innerText.includes('başka cihazdan yazdı')", 'başkasının yazdığı gelmedi');
+    await kim('ali@example.com');
+    await ac('#/', "document.querySelector('.ben-kimim .cip')", 'siz-kimsiniz');
+    await t.js("[...document.querySelectorAll('.ben-kimim .cip')].find((b) => b.textContent.includes('Ali Yılmaz')).click()");
+    await t.olana("!document.querySelector('.ben-kimim') && document.querySelector('h1').textContent === 'Merhaba Ali'", 'ekipte adını seçemedi');
+    await t.js("location.hash = '#/p/ornek-rulman'");
     await kim('izleyen@example.com');
     await t.olana("document.querySelector('.toplanti')", 'izleyenin projesi');
     if (await t.js("return !!document.querySelector('.yaz, .duzenle') || !document.querySelector('#kisiler').hidden")) sorunlar.push(`${ad} › yalnız gören kişi yazma ya da Kişiler düğmesini görüyor`);
@@ -95,7 +138,7 @@ async function gez(ad, boyut) {
   }
 }
 
-await Promise.all([gez('bilgisayar', { en: 1360, boy: 900 }), gez('telefon', { en: 390, boy: 844, telefon: true })]);
+await Promise.all([gez('bilgisayar', { en: 1360, boy: 900 }), gez('telefon', { en: 390, boy: 844, telefon: true }), gez('tablet', { en: 820, boy: 1180, telefon: true }), gez('tablet-yan', { en: 1180, boy: 820, telefon: true })]);
 s.kapat();
 console.log(sorunlar.length ? `Ekran denetimi: ${sorunlar.length} sorun\n- ${sorunlar.join('\n- ')}` : 'Ekran denetimi: sorun yok');
 console.log(`Görüntüler: ${CIKTI}`);

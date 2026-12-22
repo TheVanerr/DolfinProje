@@ -19,7 +19,9 @@
 | `js/testmodu.js`, `js/testkapi.js`, `js/ornek.js` | `?test`: test çubuğu, kapının tarayıcıdaki benzeri, örnek veri |
 | `js/gunluk.js`, `js/surum.js` | Hata günlüğü ve sorun raporu; yayındaki sürüm (yayınlama komutu yazar) |
 | `js/app.js` | Adresler (`#/…`), durum göstergesi, açılış |
-| `js/liste.js`, `js/proje.js`, `js/karar.js`, `js/tutanak.js`, `js/pencere.js`, `js/giris.js`, `js/fotolar.js`, `js/foto.js` | Ekranlar |
+| `js/liste.js`, `js/proje.js`, `js/karar.js`, `js/tutanak.js`, `js/pencere.js`, `js/giris.js`, `js/fotolar.js`, `js/foto.js`, `js/kisisec.js` | Ekranlar |
+| `js/ses.js` | Sesle yazma (tarayıcının konuşma tanıması) |
+| `js/yukle.js`, `js/paylas.js` | Uygulama olarak yükleme, simge sayısı, ekranı açık tutma; galeriden paylaşılan fotoğraf (`sw.js` ile) |
 
 ## Kurallar
 
@@ -36,6 +38,9 @@
 - Aynı adreste (`thevanerr.github.io`) başka uygulamalar da var: önbellek `dolfinproje-`, depolama anahtarları `dolfinproje` ile başlar.
 - Görünüm kırmızı beyaz ve kartlıdır (kullanıcı kararı; DOCX / BOMX'in koyu temasından ayrıdır): belirteçler `css/stil.css` > `:root`. Kırmızı yalnız marka, seçili olan, asıl düğme ve geciken iş içindir.
 - Toplantıda yazılan her satır `kararlar` listesindedir, `tur` alanı ayırır: `not`, `karar`, `is`. Türü olmayan eski kayıt iştir (`turu()`); açık ve gecikmiş sayılan yalnız iştir.
+- Toplantı ekibi `ekip-listesi` kimlikli tek kayıttır, projelerle birlikte eşitlenir (`depo.ekip`, `depo.ekipDegistir`); `depo.projeler()` onu vermez. Gerçek adlar yalnız orada durur, koda yazılmaz. Üyenin `hesap` alanı giriş adresidir, `kisiAdi` adı oradan alır.
+- Kişi seçimi açılır liste değildir (kullanıcı kararı): `kisiSecici`.
+- Sesle yazmada telefon tanıması sonuçları tekrarlayabilir ve her duraklamada biter; `js/ses.js` değişince `test/ses.test.js` yanında gerçek Chrome'da konuşarak denenir (görünmez tarayıcıda tanıma çalışmaz).
 - Toplantının kimliği günün kendisidir (`toplantilar[].id = yyyy-aa-gg`): bir projede günde bir toplantı olur, ayrı cihazlarda açılan aynı gün tek kayıtta birleşir.
 
 ## Çalışma düzeni

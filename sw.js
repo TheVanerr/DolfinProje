@@ -1,14 +1,15 @@
 /* Program dosyaları cihazda saklanır, bağlantı yokken de açılır. Önce ağ: internet varken hep yeni sürüm gelir.
    Veri (script.google.com) buradan geçmez. Aynı adreste başka Dolfin uygulamaları da var: yalnız kendi önbelleği silinir. */
 const ON_EK = 'dolfinproje-';
-const ONBELLEK = `${ON_EK}v5`;
+const ONBELLEK = `${ON_EK}v6`;
+const PAYLASILAN = `${ON_EK}paylas`; // galeriden paylaşılan fotoğraflar, js/paylas.js alana kadar
 const AG_BEKLEME = 4000;
 const DOSYALAR = [
   './', 'manifest.webmanifest', 'css/stil.css',
   'js/app.js', 'js/arac.js', 'js/ayar.js', 'js/baglam.js', 'js/cekirdek.js', 'js/depo.js', 'js/foto.js', 'js/fotolar.js', 'js/giris.js',
-  'js/gunluk.js', 'js/kapi.js', 'js/karar.js', 'js/liste.js', 'js/ornek.js', 'js/ortam.js', 'js/pencere.js', 'js/proje.js', 'js/surum.js',
-  'js/testkapi.js', 'js/testmodu.js', 'js/tutanak.js', 'js/yerel.js',
-  'assets/dolfin.png', 'assets/simge.svg', 'assets/simge-180.png', 'assets/simge-192.png', 'assets/simge-512.png', 'assets/simge-maskeli-512.png'
+  'js/gunluk.js', 'js/kapi.js', 'js/karar.js', 'js/kisisec.js', 'js/liste.js', 'js/ornek.js', 'js/ortam.js', 'js/paylas.js', 'js/pencere.js', 'js/proje.js', 'js/ses.js', 'js/surum.js',
+  'js/testkapi.js', 'js/testmodu.js', 'js/tutanak.js', 'js/yerel.js', 'js/yukle.js',
+  'assets/dolfin.png', 'assets/karekod.svg', 'assets/simge.svg', 'assets/simge-180.png', 'assets/simge-192.png', 'assets/simge-512.png', 'assets/simge-maskeli-512.png'
 ];
 
 self.addEventListener('install', (e) => e.waitUntil((async () => {
@@ -18,12 +19,22 @@ self.addEventListener('install', (e) => e.waitUntil((async () => {
 })()));
 
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
-  for (const ad of await caches.keys()) if (ad.startsWith(ON_EK) && ad !== ONBELLEK) await caches.delete(ad);
+  for (const ad of await caches.keys()) if (ad.startsWith(ON_EK) && ad !== ONBELLEK && ad !== PAYLASILAN) await caches.delete(ad);
   await self.clients.claim();
 })()));
 
+/** Telefonda "Paylaş → Dolfin Proje": dosyalar bekletilir, uygulama hangi projeye gideceğini sorar */
+async function paylasilaniAl(istek) {
+  const dosyalar = (await istek.formData()).getAll('fotograf').filter((d) => d && d.size);
+  await caches.delete(PAYLASILAN);
+  const o = await caches.open(PAYLASILAN);
+  for (const [i, d] of dosyalar.entries()) await o.put(`paylas/${i}`, new Response(d, { headers: { 'Content-Type': d.type || 'application/octet-stream', 'X-Ad': encodeURIComponent(d.name) } }));
+  return Response.redirect('./#/paylas', 303);
+}
+
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
+  if (e.request.method === 'POST' && url.href === new URL('paylas', self.registration.scope).href) { e.respondWith(paylasilaniAl(e.request)); return; }
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   const sayfa = e.request.mode === 'navigate';
   const anahtar = sayfa ? './' : e.request;

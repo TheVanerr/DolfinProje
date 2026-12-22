@@ -147,6 +147,30 @@ export const sonHareket = (proje) => [proje, ...proje.kararlar, ...proje.fotogra
   .filter((an) => typeof an === 'string')
   .reduce((son, an) => (an > son ? an : son), '');
 
+/* ── Ekip: toplantıda ve işte seçilen kişiler. Projelerle birlikte eşitlenen tek bir kayıttır, projelerin arasında görünmez ──
+   { id: EKIP, kararlar: [], fotograflar: [], uyeler: [{ id, ad, hesap (giriş yaptığı adres), olusturma, silindi }] } */
+
+export const EKIP = 'ekip-listesi';
+export const yeniEkip = () => ({ id: EKIP, olusturma: simdi(), kararlar: [], fotograflar: [], uyeler: [] });
+/** Eklenme sırasıyla */
+export const ekipUyeleri = (kayit) => ((kayit && kayit.uyeler) || []).filter(gecerli('ad', 'olusturma')).sort((a, b) => a.olusturma.localeCompare(b.olusturma));
+
+/** Aynı adı bir kez bırakır; ilk görülen yerinde kalır */
+export function tekAdlar(liste) {
+  const tek = new Map();
+  for (const ad of liste) if (ad && !tek.has(sade(ad))) tek.set(sade(ad), ad);
+  return [...tek.values()];
+}
+
+/** Aynı model makinelerin öteki projelerinde alınmış kararlar, yenisi üstte: [{ proje, kayit }] */
+export function modelinKararlari(projeler, proje) {
+  const model = sade(proje.model).replace(/[^a-z0-9]/g, '');
+  if (!model) return [];
+  return projeler.filter((p) => p.id !== proje.id && sade(p.model).replace(/[^a-z0-9]/g, '') === model)
+    .flatMap((p) => kararlar(p).filter((k) => turu(k) === 'karar').map((kayit) => ({ proje: p, kayit })))
+    .sort((a, b) => b.kayit.olusturma.localeCompare(a.kayit.olusturma));
+}
+
 export const acikMi = (kayit) => turu(kayit) === 'is' && !kayit.yapildi;
 export const gecikti = (karar, bugun) => !!karar.termin && acikMi(karar) && karar.termin < bugun;
 

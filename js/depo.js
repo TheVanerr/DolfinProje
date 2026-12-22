@@ -2,7 +2,7 @@
    Yazılar ve küçük resimler önce gönderilir; orijinal fotoğraflar arkadan, parça parça. Fotoğraf giderken yazılan
    karar iki parçanın arasında gider. Orijinal fotoğraf başka cihaza yalnız açılınca iner. */
 
-import { alanYaz, birlestir, metneCevir, saatAyarla } from './cekirdek.js';
+import { alanYaz, birlestir, EKIP, metneCevir, saatAyarla, yeniEkip } from './cekirdek.js';
 import { base64, baytlar, gitKimligi, ozet } from './kapi.js';
 
 const TOPLU = 10; // bir istekte giden proje ve küçük resim sayısı
@@ -80,6 +80,11 @@ export function depoKur({
     });
     if (!kayit) throw new Error('Proje bulunamadı');
     await yazildi(id);
+  }
+
+  async function ekipDegistir(fn) {
+    if (!await yerel.oku('projeler', EKIP)) await yerel.yaz('projeler', { id: EKIP, proje: yeniEkip(), kirli: true, taban: null });
+    await projeDegistir(EKIP, fn);
   }
 
   const dosyaYaz = async (yol, veri, bekliyor) => {
@@ -305,7 +310,7 @@ export function depoKur({
 
   /* ── Okuma ── */
 
-  const projeler = async () => (await yerel.hepsi('projeler')).map((k) => k.proje).filter((p) => !p.silindi);
+  const projeler = async () => (await yerel.hepsi('projeler')).map((k) => k.proje).filter((p) => !p.silindi && p.id !== EKIP);
   async function proje(id) {
     const k = await yerel.oku('projeler', id);
     return k && !k.proje.silindi ? k.proje : null;
@@ -386,7 +391,7 @@ export function depoKur({
   }
 
   return {
-    projeler, proje, projeEkle, projeDegistir, fotoEkle, kucuk, orijinal, esitle, hatalariSifirla, bekleyenSay,
+    projeler, proje, projeEkle, projeDegistir, ekip: () => proje(EKIP), ekipDegistir, fotoEkle, kucuk, orijinal, esitle, hatalariSifirla, bekleyenSay,
     durum: () => ({ ...durum }),
     durumDinle: (fn) => durumDinleyen.add(fn),
     veriDinle: (fn) => veriDinleyen.add(fn)

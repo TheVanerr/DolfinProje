@@ -82,7 +82,7 @@ export function fotoDugmeleri(alinca, yazi) {
   const kamera = secici({ capture: 'environment' });
   return [galeri, kamera,
     h('button', { type: 'button', class: 'btn dokunmatik', title: 'Fotoğraf çek', 'aria-label': 'Fotoğraf çek', onclick: () => kamera.click() }, simge('kamera')),
-    h('button', { type: 'button', class: 'btn', title: 'Fotoğraf seç', 'aria-label': 'Fotoğraf seç', onclick: () => galeri.click() }, simge('resim'), yazi)];
+    h('button', { type: 'button', class: 'btn foto-sec', title: 'Fotoğraf seç', 'aria-label': 'Fotoğraf seç', onclick: () => galeri.click() }, simge('resim'), yazi)];
 }
 
 /* ── Bakıcı ── */

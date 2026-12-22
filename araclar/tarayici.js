@@ -11,11 +11,12 @@ const ADAYLAR = [
 ];
 export const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function tarayici({ en, boy, telefon = false }) {
+/** once: sayfanın kendi kodundan önce çalışacak betik · ek: tarayıcıya verilecek ek seçenekler · gorunur: ekran dışında gerçek pencere (konuşma tanıma görünmezde çalışmaz) */
+export async function tarayici({ en, boy, telefon = false, once = '', ek = [], gorunur = false }) {
   const program = ADAYLAR.find((a) => a && existsSync(a));
   if (!program) throw new Error('Chrome ya da Edge bulunamadı (CHROME değişkeniyle yolu verilebilir)');
   const klasor = mkdtempSync(path.join(tmpdir(), 'dolfin-ekran-'));
-  const surec = spawn(program, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${klasor}`, '--no-first-run', '--hide-scrollbars', ...(process.env.CI ? ['--no-sandbox'] : []), 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const surec = spawn(program, [gorunur ? '--window-position=-3000,0' : '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${klasor}`, '--no-first-run', '--hide-scrollbars', ...ek, ...(process.env.CI ? ['--no-sandbox'] : []), 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const kapi = await new Promise((tamam, olmadi) => {
     let metin = '';
     const saat = setTimeout(() => olmadi(new Error('Tarayıcı açılmadı')), 20000);
@@ -51,6 +52,7 @@ export async function tarayici({ en, boy, telefon = false }) {
     if (m.error) b.olmadi(new Error(m.error.message)); else b.tamam(m.result);
   };
   for (const a of ['Page', 'Runtime', 'Log']) await g(`${a}.enable`);
+  if (once) await g('Page.addScriptToEvaluateOnNewDocument', { source: once });
   await g('Emulation.setDeviceMetricsOverride', { width: en, height: boy, deviceScaleFactor: 1, mobile: telefon });
   await g('Emulation.setTouchEmulationEnabled', { enabled: telefon });
   await g('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); // görüntü animasyonun ortasında çekilmesin

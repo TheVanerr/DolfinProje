@@ -2,6 +2,7 @@
    Yeni bir özelliğin ekranda görünmesi için gereken kayıt buraya eklenir. */
 
 import { gunOku } from './arac.js';
+import { EKIP } from './cekirdek.js';
 
 export const KISILER = [
   { e: 'yonetici@example.com', a: 'Deniz Yönetici', y: 'yonetici', sahip: true },
@@ -60,12 +61,15 @@ export function ornekKayitlar(simdi = new Date()) {
     proje('ornek-biten', '2500087', 'Örnek Otomotiv A.Ş.', 'KBN 3', [[-40, 'Deniz Yönetici', [['karar', 'Makine sevk edildi.']]]], { bitti: an(-30, 0) })
   ];
   resimler.push({ pid: 'ornek-otomotiv', id: 'f-genel', yazi: 'Genel görünüş', renk: '#4f6d5a', tarih: an(0, 30), kararId: null });
-  return { projeler, resimler };
+  // Deniz ekipte kendini seçmiş, ötekiler seçmemiş: "Siz hangisisiniz?" kartı onlarda görünür
+  const ekip = { id: EKIP, olusturma: an(-60, 0), yazan: DENIZ, kararlar: [], fotograflar: [], uyeler: ['Deniz Yönetici', 'Ali Yılmaz', 'Ayşe Kaya', 'Murat Demir', 'Elif Şahin', 'Zeynep Aydın']
+    .map((ad, i) => ({ id: `u${i}`, ad, hesap: i ? null : DENIZ, olusturma: an(-60, i), yazan: DENIZ })) };
+  return { projeler, resimler, ekip };
 }
 
 /** Kayıtlar ve tarayıcıda çizilen fotoğrafları, testKapisi.doldur biçiminde */
 export async function ornekVeri(kucukResim, ozet) {
-  const { projeler, resimler } = ornekKayitlar();
+  const { projeler, resimler, ekip } = ornekKayitlar();
   const dosyalar = [];
   for (const r of resimler) {
     const t = document.createElement('canvas');
@@ -89,5 +93,5 @@ export async function ornekVeri(kucukResim, ozet) {
       kararId: r.kararId, olusturma: r.tarih, yazan: DENIZ, drive: r.id, sha256: await ozet(new Uint8Array(veri))
     });
   }
-  return { kisiler: KISILER, projeler, dosyalar };
+  return { kisiler: KISILER, projeler: [...projeler, ekip], dosyalar };
 }

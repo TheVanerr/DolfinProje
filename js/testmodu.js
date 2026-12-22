@@ -70,7 +70,7 @@ export async function testModu({ oturum, oturumYaz }) {
     baglantiCiz();
     const baskasi = dugme('Başkası yazsın', 'Açık projeye başka bir cihazdan not yazılmış gibi yapar', async () => {
       const [, acik] = location.hash.match(/^#\/p\/([a-z0-9-]+)/) || [];
-      const projeler = (await kapi.projeler()).filter((p) => !p.silindi && !p.bitti).sort((a, b) => sonHareket(b).localeCompare(sonHareket(a)));
+      const projeler = (await kapi.projeler()).filter((p) => p.seriNo && !p.silindi && !p.bitti).sort((a, b) => sonHareket(b).localeCompare(sonHareket(a)));
       const p = projeler.find((x) => x.id === acik) || projeler[0];
       const yazan = kisiler.find((k) => k.y !== 'okur' && k.e !== (oturum.ben || {}).e);
       if (!p || !yazan) { bildir('Bunun için bir proje ve yazabilen ikinci bir kişi gerekir.'); return; }
@@ -85,7 +85,7 @@ export async function testModu({ oturum, oturumYaz }) {
       h('div', {}, kim, baglanti, baskasi,
         dugme('Örnek veriye dön', 'Testte yazılanları siler, örnek veriyi yeniden kurar', async () => { if (confirm('Testte yazdıklarınız silinip örnek veri yeniden kurulsun mu?')) await sifirla('ornek', cihaziBosalt); }),
         dugme('Gerçek verilerimi kopyala', 'Bu cihazdaki gerçek kayıtların kopyasıyla dener', async () => {
-          const sayi = (await tarayiciYerel(GERCEK).hepsi('projeler')).filter((k) => !k.proje.silindi).length;
+          const sayi = (await tarayiciYerel(GERCEK).hepsi('projeler')).filter((k) => k.proje.seriNo && !k.proje.silindi).length;
           if (!sayi) { bildir('Bu cihazda gerçek proje yok. Önce asıl uygulamayı bu tarayıcıda açıp giriş yapın.'); return; }
           if (confirm(`${sayi} gerçek proje test moduna kopyalansın mı? Testte yazdıklarınız silinir, gerçek kayıtlar değişmez.`)) await sifirla('gercek', cihaziBosalt);
         }),
