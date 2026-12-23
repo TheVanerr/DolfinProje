@@ -54,12 +54,9 @@ textarea.girdi { display: block; resize: none; overflow: hidden; line-height: 1.
 /* ── Üst çubuk ── */
 .ust { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 16px; padding: 12px var(--kenar); padding-top: calc(12px + env(safe-area-inset-top)); background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
 .ust::before { content: ''; position: absolute; inset: 0 0 auto; height: 3px; background: var(--dolfin); }
-.ust-logo, .ust-baslik, .durum .avatar { flex: none; }
+.ust-logo, .durum .avatar { flex: none; }
 .ust-logo { display: flex; }
 .ust-logo img { display: block; height: 42px; width: auto; }
-.ust-baslik { padding-left: 16px; border-left: 1px solid var(--line-2); }
-.ust-baslik strong { display: block; font-size: 17px; font-weight: 700; line-height: 1.25; }
-.ust-baslik span { color: var(--muted); font-size: 13px; }
 .nav { display: flex; gap: 4px; margin-left: 16px; }
 .nav :is(a, button) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 8px 16px; background: none; border: 0; border-radius: var(--radius); color: var(--text-2); font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer; }
 .nav :is(a, button):hover { background: var(--panel-3); }
@@ -512,7 +509,6 @@ dialog.kucuk { width: min(372px, calc(100vw - 24px)); }
 .bildirim .btn { min-height: 32px; padding: 2px 13px; background: #fff; border-color: #fff; }
 
 @media screen and (max-width: 1100px) {
-  .ust-baslik span { display: none; }
   .nav { margin-left: 4px; }
   .nav :is(a, button) { padding: 8px 11px; }
   .ozetler { grid-template-columns: 1fr 1fr; }
@@ -524,8 +520,6 @@ dialog.kucuk { width: min(372px, calc(100vw - 24px)); }
   #sayfa { padding-top: 18px; padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
   .ust { gap: 12px; }
   .ust-logo img { height: 34px; }
-  .ust-baslik { padding-left: 12px; }
-  .ust-baslik span { display: none; }
   /* Alt menü: başparmağın yetiştiği yer. Üst çubuktaki bulanıklık fixed'i kendi içine hapsederdi, telefonda kapalı */
   .ust { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--panel); }
   .nav { position: fixed; z-index: 11; inset: auto 0 0; margin: 0; gap: 4px; padding: 7px 10px calc(7px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line); box-shadow: 0 -8px 24px -12px rgba(22, 24, 29, 0.2); }
