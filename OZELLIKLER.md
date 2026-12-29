@@ -4,6 +4,9 @@
 
 **Proje**
 - Seri no, firma adı ve makine modeliyle açılır; aynı seri no ikinci kez girilirse uyarır
+- Projeler kart kart durur: seri no, firma, model, son toplantının günü, toplantı, karar ve fotoğraf sayısı, katılanlar
+- Karta dokununca proje penceresi açılır: toplantı günleri, seçilen toplantıda konuşulanlar, bütün kararlar ve fotoğraflar
+- Yeni proje yandan açılan panelde eklenir; liste yerinde kalır, bildirimdeki "Projeyi aç" ile içine girilir
 - Biten proje "Tamamlandı" olarak işaretlenir, ayrı listede durur
 - Arama seri no, firma, model, yazılanlar ve sorumluda çalışır (Türkçe harf fark etmez)
 
@@ -13,9 +16,9 @@
 - Katılanlar ekip listesinden yüzlere dokunarak seçilir; "Herkes" tek dokunuş, listede olmayan (ör. müşteri) elle yazılır
 - Sesle yazma: Türkçe konuşma yazıya çevrilir, "virgül", "nokta", "yeni satır" ve "kaydet" anlaşılır
 - İşte sorumlu ve termin (yarın, 1 hafta…) tek dokunuşla seçilir
-- Toplantılar türe göre süzülür: yalnız kararlar, işler ya da notlar
-- Aynı makine modelinin önceki projelerinde alınan kararlar proje sayfasında durur
-- Önceki toplantılardan açık kalan işler yazma kutusunun üstünde durur
+- Toplantıda yazılanlar ayrı başlıklarda toplanır: kararlar, konuşulanlar, yapılacaklar; projenin bütün kararları tek sekmededir
+- Aynı makine modelinin önceki projelerinde alınan kararlar "Bütün kararlar" sekmesinin altında durur
+- Önceki toplantılardan açık kalan işler yazma kutusunun altında durur
 - Birkaç kişi birlikte yazar, yazılanlar yaklaşık 15 saniyede öbür ekranlara gelir
 - Tutanak: Dolfin başlıklı; kararlar, işler, görüşülenler ve fotoğraflar. Yazdırılır, PDF olarak kaydedilir ya da düz yazı olarak paylaşılır (WhatsApp, e-posta)
 - Kayda sonradan da fotoğraf eklenir; silinen kayıt geri alınabilir
@@ -24,8 +27,8 @@
 
 **Yapılacaklar**
 - Süren bütün projelerin açık işleri tek sayfada, üç sütunda: gecikmiş, bu hafta, daha sonra
-- Terminli her işte geri sayım: kalan gün, saat, dakika; iki günden az kalınca sarı, geçince kırmızı
-- Sorumluya göre süzülür ("Benim işlerim"), geciken kırmızı görünür
+- Terminli her işte geri sayım: kalan gün, saat, dakika; iki günden az kalınca sarı, geçince turuncu ve "gecikti"
+- Sorumluya göre süzülür ("Benim işlerim")
 - Görünen işler Excel dosyası olarak indirilir
 
 **Bildirim**

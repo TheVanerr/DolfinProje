@@ -1,4 +1,5 @@
-/* Geliştirme sunucusu:  node araclar/sunucu.js
+/* Geliştirme sunucusu:  node araclar/sunucu.js          tarayıcıda test modunu açar (--acma: açmaz)
+                         node araclar/sunucu.js --gizli  gizli pencerede açar, kapanınca denenenler silinir (dene.cmd bunu çağırır)
    http://localhost:8370/?test  test modu (örnek veri)
    http://localhost:8370/       gerçek kapi/Kod.gs, taklit Google ve GitHub üzerinde; giriş kodu bu pencerede yazar
    Dosya kaydedilince açık sayfa yenilenir (yalnız CSS değiştiyse sayfa yenilenmeden). Yalnız bu bilgisayardan açılır. */
@@ -11,7 +12,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const KOK = path.resolve(import.meta.dirname, '..');
-const TIP = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', svg: 'image/svg+xml', webmanifest: 'application/manifest+json' };
+const TIP = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', svg: 'image/svg+xml', woff2: 'font/woff2', webmanifest: 'application/manifest+json' };
 const YENILE = `const k = new EventSource('/__olay');
 let koptu = false;
 k.onerror = () => { koptu = true; };
@@ -61,6 +62,12 @@ export async function sunucu({ port = 0, canli = false, kapi = null } = {}) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const gizli = process.argv.includes('--gizli');
+  /** Gizli pencerede her açılış örnek veriyle başlar, tarayıcıda bir şey kalmaz */
+  const ac = (adres) => new Promise((tamam) => {
+    if (process.env.CI || process.argv.includes('--acma') || process.platform !== 'win32') { tamam(); return; }
+    spawn('cmd', ['/c', 'start', '', ...(gizli ? ['msedge', '--inprivate'] : []), adres], { stdio: 'ignore' }).on('close', tamam);
+  });
   const { sahteKapi } = await import(pathToFileURL(path.join(KOK, 'test/sahte-google.js')));
   const SAHIP = 'yonetici@example.com';
   const kur = () => {
@@ -77,8 +84,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     return k;
   };
   let k = kur();
-  const s = await sunucu({ port: Number(process.env.PORT) || 8370, canli: true, kapi: () => k }).catch((e) => {
-    console.error(e.code === 'EADDRINUSE' ? 'Sunucu zaten açık: http://localhost:8370/?test' : e);
+  const port = Number(process.env.PORT) || 8370;
+  const s = await sunucu({ port, canli: true, kapi: () => k }).catch(async (e) => {
+    const acik = e.code === 'EADDRINUSE';
+    console.error(acik ? `Sunucu zaten açık: http://localhost:${port}/?test` : e);
+    if (acik && gizli) await ac(`http://localhost:${port}/?test`);
     process.exit(1);
   });
   let saat = null;
@@ -97,6 +107,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       s.duyur(l.every((a) => a.endsWith('.css')) ? 'css' : 'hepsi');
     }, 120);
   });
-  console.log(`Test modu (örnek veri):  ${s.adres}?test\nGerçek Kod.gs ile:       ${s.adres}   giriş: ${SAHIP}, kod bu pencerede yazar\nDurdurmak için Ctrl+C`);
-  if (!process.env.CI && !process.argv.includes('--acma') && process.platform === 'win32') spawn('cmd', ['/c', 'start', '', `${s.adres}?test`], { stdio: 'ignore' });
+  console.log(gizli
+    ? 'Test modu gizli pencerede açıldı. Gerçek kayıtlara dokunmaz, pencere kapanınca denedikleriniz silinir.\nBitince bu siyah pencereyi de kapatın.'
+    : `Test modu (örnek veri):  ${s.adres}?test\nGerçek Kod.gs ile:       ${s.adres}   giriş: ${SAHIP}, kod bu pencerede yazar\nDurdurmak için Ctrl+C`);
+  ac(`${s.adres}?test`);
 }

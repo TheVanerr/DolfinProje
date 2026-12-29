@@ -45,14 +45,23 @@ export function simge(ad) {
   return s;
 }
 
+const adParcalari = (ad) => String(ad || '?').replace(/\(.*?\)/g, '').trim().split(/[\s.]+/);
+const basHarfler = (p) => ((p[0] || '?')[0] + (p.length > 1 ? p[p.length - 1][0] || '' : '')).toLocaleUpperCase('tr');
+let ortakHarfler = new Set();
+/** Ekipte baş harfleri aynı olanlar (Fatma Gün, Ferit Gök) ilk adlarının iki harfiyle ayrılır: Fa, Fe */
+export function adlariTani(adlar) {
+  const harfler = adlar.map((ad) => basHarfler(adParcalari(ad)));
+  ortakHarfler = new Set(harfler.filter((x, i) => harfler.indexOf(x) !== i));
+}
 /** Adın baş harfleriyle yuvarlak işaret; ad yanında ayrıca yazmıyorsa title'dan okunur */
 export function avatar(ad) {
-  const p = String(ad || '?').replace(/\(.*?\)/g, '').trim().split(/[\s.]+/);
-  const harf = ((p[0] || '?')[0] + (p.length > 1 ? p[p.length - 1][0] || '' : '')).toLocaleUpperCase('tr');
-  return h('span', { class: 'avatar', title: ad, 'aria-hidden': 'true' }, harf);
+  const p = adParcalari(ad);
+  const harf = basHarfler(p);
+  return h('span', { class: 'avatar', title: ad, 'aria-hidden': 'true' }, ortakHarfler.has(harf) ? p[0].slice(0, 2) : harf);
 }
-/** Üst üste binen avatarlar; fazlası sayıyla */
-export const avatarlar = (adlar, en = 4) => h('span', { class: 'avatarlar', title: adlar.join(', ') }, adlar.slice(0, en).map(avatar), adlar.length > en && h('span', { class: 'avatar fazla' }, `+${adlar.length - en}`));
+/** Üst üste binen avatarlar; fazlası sayıyla. Dar kartta sonuncusu da sayıya katılır (css: .avatarlar.sigdir) */
+export const avatarlar = (adlar, en = 4, sigdir = false) => h('span', { class: `avatarlar${sigdir && adlar.length > en ? ' sigdir' : ''}`, title: adlar.join(', ') }, adlar.slice(0, en).map(avatar),
+  adlar.length > en && h('span', { class: 'avatar fazla' }, `+${adlar.length - en}`), sigdir && adlar.length > en && h('span', { class: 'avatar fazla dar-sayi' }, `+${adlar.length - en + 1}`));
 
 /** Yerel takvim günü: yyyy-aa-gg */
 export function gunOku(d) {
@@ -65,6 +74,31 @@ export const gunAdi = (gun) => (gun ? new Date(`${gun}T12:00`).toLocaleDateStrin
 export const kisaGun = (t) => new Date(t.length === 10 ? `${t}T12:00` : t).toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 export const tarihSaat = (t) => new Date(t).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 export const boyutYaz = (b) => (b >= 1e6 ? `${(b / 1e6).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
+
+/** Takvim yaprağı: üstünde ay, altında gün. Bugünün yaprağı koyu, günü olmayan yaprak boştur */
+export function yaprak(gun) {
+  if (!gun) return h('span', { class: 'yaprak yok' }, simge('takvim'));
+  const d = new Date(`${gun}T12:00`);
+  return h('time', { class: `yaprak${gun === bugun() ? ' bugun' : ''}`, datetime: gun, title: gunYaz(gun) }, h('i', {}, d.toLocaleDateString('tr-TR', { month: 'short' })), h('b', {}, String(d.getDate())));
+}
+
+/** Sayfanın araçları (arama, süzgeç) geniş ekranda üst çubukta, dar ekranda sayfanın başındaki kartta durur.
+    Aynı düğüm taşınır: içindeki yazı kaybolmaz */
+let genis = null;
+let aracYeri = null;
+export function ustArac(dugum, kart) {
+  genis = genis || matchMedia('(min-width: 1181px)');
+  const ust = document.getElementById('ust-arac');
+  if (aracYeri) genis.removeEventListener('change', aracYeri);
+  ust.replaceChildren();
+  aracYeri = dugum && (() => { (genis.matches ? ust : kart).append(dugum); kart.hidden = genis.matches; });
+  if (!aracYeri) return;
+  genis.addEventListener('change', aracYeri);
+  aracYeri();
+}
+
+/** Kişi cihazında hareketi azaltmışsa kaydırma ve geçiş yapılmaz */
+export const azHareket = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Yazı kutusu içeriği kadar uzar */
 export const boyla = (t) => { t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 2}px`; };

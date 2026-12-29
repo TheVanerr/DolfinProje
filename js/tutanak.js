@@ -45,7 +45,7 @@ export function tutanakSayfasi(kok, pid, gun) {
         h('tbody', {}, l.map((k, i) => h('tr', {}, h('td', {}, `${i + 1}.`), h('td', {}, metin(k)), h('td', {}, k.sorumlu || '–'), h('td', {}, k.termin ? kisaGun(k.termin) : '–'), h('td', {}, durum(k))))));
       const yazdir = guvenli(async () => { await Promise.all([...bekleyen]); print(); });
       kok.replaceChildren(
-        h('div', { class: 't-arac' },
+        h('div', { class: 't-arac arac-kart' },
           h('a', { class: 'btn sade', href: `#/p/${pid}` }, simge('geri'), 'Proje'),
           h('button', { type: 'button', class: 'btn sagda', onclick: guvenli(() => toplantiPaylas(p, gun)) }, simge('paylas'), 'Paylaş'),
           h('button', { type: 'button', class: 'btn ana', onclick: yazdir }, simge('yazdir'), 'Yazdır / PDF')),

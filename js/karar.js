@@ -1,6 +1,6 @@
 /* Toplantıda yazılan kaydın (not, karar, iş) bütün ekranlarda ortak parçaları: kaydetme, tür, yapıldı işareti, bilgi satırı, paylaşma */
 
-import { avatar, gunYaz, h, kisaGun, simge } from './arac.js';
+import { gunYaz, h, kisaGun, simge } from './arac.js';
 import { alanYaz, kalanSure, kararlar, katilanlar, simdi, toplantiSaati, turu } from './cekirdek.js';
 import { bildir, depo, guvenli, kisiAdi, oturum, yazabilir } from './baglam.js';
 
@@ -22,8 +22,6 @@ export function tik(pid, k, kaybolur = false) {
     })
   }, simge('tik'));
 }
-/** Satırın başı: işte tik kutusu, not ve kararda türün işareti */
-export const satirBasi = (pid, k) => (turu(k) === 'is' ? tik(pid, k) : h('span', { class: `im im-${turu(k)}`, title: TURLER[turu(k)] }, simge(turu(k))));
 
 /* Geri sayım: ekran yeniden çizilmeden, yalnız yazısı değişir */
 function sayacYaz(e) {
@@ -41,16 +39,21 @@ export const sayaclariTazele = () => document.querySelectorAll('.sayac').forEach
 setInterval(sayaclariTazele, 5000);
 document.addEventListener('visibilitychange', sayaclariTazele); // arka planda zamanlayıcı yavaşlar
 
-export function kararBilgisi(k, { toplanti = false, yazan = true } = {}) {
+const yazanYazi = (k) => `Yazan: ${kisiAdi(k.yazan)}${k.degistiren && k.degistiren !== k.yazan ? `, son düzenleyen: ${kisiAdi(k.degistiren)}` : ''}`;
+/** Karar ve konuşulanın sağında duran ad */
+export const yazanAdi = (k) => turu(k) !== 'is' && k.yazan && h('span', { class: 'yazan', title: yazanYazi(k) }, kisiAdi(k.yazan));
+
+/** sayacli: tarih yerine geri sayım (Yapılacaklar'da tarih takvim yaprağındadır); öteki ekranlarda yalnız tarih durur */
+export function kararBilgisi(k, { toplanti = false, yazan = true, sayacli = false } = {}) {
   const is = turu(k) === 'is';
   const parcalar = [
-    turu(k) === 'karar' && h('span', { class: 'etiket' }, 'Karar'),
     is && k.sorumlu && h('span', { class: 'sorumlu', title: 'Sorumlu' }, simge('kisi'), k.sorumlu),
-    is && k.termin && h('span', { title: 'Termin' }, simge('takvim'), kisaGun(k.termin)),
-    is && k.termin && !k.yapildi && sayac(k.termin),
+    is && !sayacli && k.termin && h('span', { title: 'Termin' }, simge('takvim'), kisaGun(k.termin)),
+    is && sayacli && k.termin && !k.yapildi && sayac(k.termin),
     is && k.yapildi && h('span', { class: 'yapildi' }, `Yapıldı: ${[kisaGun(k.yapildi), k.yapan && kisiAdi(k.yapan)].filter(Boolean).join(', ')}`),
     toplanti && h('span', {}, `${kisaGun(k.tarih)} toplantısı`),
-    yazan && k.yazan && h('span', { class: 'yazan', title: `Yazan: ${kisiAdi(k.yazan)}${k.degistiren && k.degistiren !== k.yazan ? `, son düzenleyen: ${kisiAdi(k.degistiren)}` : ''}` }, avatar(kisiAdi(k.yazan)), kisiAdi(k.yazan))
+    // İşte öne çıkan sorumludur: yazan ancak başkasıysa ve adıyla söylenir
+    yazan && is && k.yazan && kisiAdi(k.yazan) !== k.sorumlu && h('span', { title: yazanYazi(k) }, `Yazan: ${kisiAdi(k.yazan)}`)
   ].filter(Boolean);
   return parcalar.length ? h('div', { class: 'karar-bilgi' }, parcalar) : null;
 }

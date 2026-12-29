@@ -7,7 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
   <title>Dolfin Proje</title>
-  <meta name="theme-color" content="#d40000">
+  <meta name="theme-color" content="#e9ecf0">
   <meta name="apple-mobile-web-app-title" content="Dolfin Proje">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,17 +15,22 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="assets/simge.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/simge-180.png">
+  <link rel="preload" href="assets/font/barlow-regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/font/barlow-semibold.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/font/barlow-bold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/stil.css">
 </head>
 <body>
   <header class="ust">
     <a class="ust-logo" href="#/" aria-label="Projeler"><img src="assets/dolfin.png" alt="Dolfin" width="112" height="40"></a>
-    <nav class="nav" id="nav" aria-label="Sayfalar"><a href="#/">Projeler</a><a href="#/acik">Yapılacaklar <span id="acik-sayi"></span></a><button type="button" id="kisiler" hidden>Kişiler</button><a href="#/yardim">Yardım</a></nav>
+    <nav class="nav" id="nav" aria-label="Sayfalar"><a href="#/">Projeler</a><a href="#/acik">Yapılacaklar <span id="acik-sayi"></span></a><button type="button" id="kisiler" hidden>Kişiler</button><a href="#/yardim">Yardım</a><i class="nav-im" id="nav-im"></i></nav>
+    <div class="ust-arac" id="ust-arac"></div>
     <button type="button" class="durum" id="durum"></button>
   </header>
   <button type="button" id="yeni-surum" class="yeni-surum" hidden>Yeni sürüm hazır. <u>Yenile</u></button>
   <div id="serit" class="serit" hidden></div>
   <main id="sayfa"></main>
+  <div id="ayrinti" class="ayrinti" hidden></div>
   <div id="pencereler"></div>
   <div id="bakici" class="bakici" hidden></div>
   <div id="bildirim" class="bildirim" role="status" hidden></div>

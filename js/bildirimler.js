@@ -72,12 +72,12 @@ export async function bildirimTazele() {
 }
 
 let kart = null;
-/** Projeler sayfasındaki kart: bildirimi olmayan cihazda, kapatılana kadar. Eşitleme sayfayı yeniden çizerken aynı kart durur, izin beklenirken yenilenmesin */
+/** Yapılacaklar sayfasındaki kart: bildirimi olmayan cihazda, kapatılana kadar. Eşitleme sayfayı yeniden çizerken aynı kart durur, izin beklenirken yenilenmesin */
 export function bildirimKarti() {
   if (!bildirimVar() || !destekli || once || acik() || izin() === 'denied' || localStorage.getItem(SONRA)) return null;
   kart ||= h('div', { class: 'oneri bildirim-kart' }, h('span', { class: 'ozet-im' }, simge('zil')),
     h('div', {}, h('strong', {}, 'İşleriniz size haber verilsin'), h('p', {}, 'Size iş verilince ve termini yaklaşınca bildirim gelir. Yalnız mesai saatlerinde.')),
-    h('button', { type: 'button', class: 'btn ana', onclick: guvenli(async (e) => {
+    h('button', { type: 'button', class: 'btn', onclick: guvenli(async (e) => {
       const btn = e.currentTarget;
       btn.disabled = true;
       btn.textContent = 'Açılıyor…';

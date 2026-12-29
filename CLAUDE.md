@@ -40,7 +40,14 @@
 - Kullanıcı metni yalnız `textContent` ile yazılır (`h()`); oturum localStorage'da durduğu için `innerHTML` kullanılmaz, dış betik eklenmez (CSP de engeller).
 - Yeni dosya `sw.js` > `DOSYALAR` listesine eklenir (`test/pwa.test.js` denetler).
 - Aynı adreste (`thevanerr.github.io`) başka uygulamalar da var: önbellek `dolfinproje-`, depolama anahtarları `dolfinproje` ile başlar.
-- Görünüm kırmızı beyaz ve kartlıdır (kullanıcı kararı; DOCX / BOMX'in koyu temasından ayrıdır): belirteçler `css/stil.css` > `:root`. Kırmızı yalnız marka, seçili olan, asıl düğme ve geciken iş içindir.
+- Görünüm açık gri zeminde beyaz kartlardır (kullanıcı kararı; DOCX / BOMX'in koyu temasından ayrıdır): yazı yalnız kartın ya da pencerenin içinde durur. Belirteçler `css/stil.css` > `:root`. Kırmızı yalnız logo, etkin sekme ve ana eylemdedir ("Yeni proje", "Projeyi ekle"); seçili olan petrol mavisidir, düğme düz renktir. Takvim yaprağı (`yaprak`), yuvarlak baş harfler (`avatar`) ve kartın gri alt şeridi bütün ekranlarda aynıdır.
+- Toplantılar projenin ayrıntısını konuşmak içindir, iş takibi ikincildir (kullanıcı kararı): Projeler ekranında ve proje penceresinde geciken, kalan süre ya da ilerleme gösterilmez. Geri sayım ve gecikme yalnız Yapılacaklar'dadır (`kararBilgisi(…, { sayacli: true })`), koyu kehribardır (`--gec`) ve yazıyla da söylenir.
+- Proje kartında cümle olmaz, yalnız genel bilgi durur (kullanıcı kararı): seri no en baskın, firma ikinci; altta son toplantının yaprağı, toplantı ve karar sayısı, katılanlar. Konuşulanlar kart açılınca okunur; aramada bulunan kayıt istisnadır. Eşitleme listeyi sık sık yeniden çizer: kartlar kimliğiyle yerinde güncellenir (`kartListesi`), yoksa odak ve hareket kaybolur.
+- Üstte tek çubuk vardır (kullanıcı kararı): logo, sekmeler, sayfanın araçları, durum. Araçlar `ustArac` ile konur; 1180 px ve altında sayfa başındaki karta iner, telefonda sekmeler alta geçer.
+- Proje ayrı sayfa değil, listenin üstünde açılan penceredir (`#/p/…`): solda proje ve toplantı günleri, sağda seçili toplantı. Arkadaki liste yerinde kalır; Esc ya da dışına basınca kapanır, odak karta döner.
+- Yazı tipi Barlow'dur (`assets/font/`, dışarıdan yüklenmez). Yalnız Latin ve Türkçe harfleri taşır; alt alta gelen sayıda `tabular-nums` kullanılır.
+- Hareket 150-250 ms sürer, yalnız `transform` ve `opacity` ile yapılır; hareketi azaltmak isteyen cihazda (`azHareket`) olmaz.
+- Yeni proje yandan açılan paneldedir (`pencere(…, { yan: true })`), kaydedince listede kalınır ve bildirimden projeye geçilir.
 - Toplantıda yazılan her satır `kararlar` listesindedir, `tur` alanı ayırır: `not`, `karar`, `is`. Türü olmayan eski kayıt iştir (`turu()`); açık ve gecikmiş sayılan yalnız iştir.
 - Toplantı ekibi `ekip-listesi` kimlikli tek kayıttır, projelerle birlikte eşitlenir (`depo.ekip`, `depo.ekipDegistir`); `depo.projeler()` onu vermez. Gerçek adlar yalnız orada durur, koda yazılmaz. Üyenin `hesap` alanı giriş adresidir, `kisiAdi` adı oradan alır.
 - Tarih ve saat `js/takvim.js` ile seçilir, `<input type="date">` kullanılmaz (kullanıcı kararı). Saat toplantının `saat` alanıdır.
@@ -56,6 +63,7 @@
 | Komut | İş |
 |---|---|
 | `node araclar/sunucu.js --acma` | Yerel sunucu (8370): `/?test` örnek veri, `/` gerçek `Kod.gs` taklit Google üzerinde. Kaydedince sayfa yenilenir |
+| `dene.cmd` | Kullanıcının çift tıklayıp denediği: aynı sunucu, test modu gizli pencerede (`--gizli`), kapanınca denenenler silinir |
 | `node araclar/yayinla.js --denetle` | Testler ve ekran denetimi birlikte, yaklaşık 10 saniye |
 | `node araclar/yayinla.js "ne değişti"` | Denetler, sızıntı arar, sürümü yazar, commit ve push yapar, yayına çıkmasını bekler |
 | `node araclar/yayinla.js --geri` | Son yayını geri alır |
@@ -63,6 +71,7 @@
 
 - Her değişiklikten sonra `--denetle` çalıştırılır ve değişen ekranın `ekran/` içindeki görüntüsüne bakılır.
 - Yayınlama yalnız kullanıcı isteyince yapılır.
+- Yerel sunucuda `?test` 8 örnek proje daha gösterir (`GELISTIRME`); yayındaki test modunda bunlar yoktur.
 - Yeni özellik için: örnek kaydı `js/ornek.js`'e, ekranı `araclar/ekran.js`'e, özelliği `OZELLIKLER.md`'ye eklenir.
 - `Kod.gs`'in bir yanıtı değişirse `js/testkapi.js` de değişir; `test/testkapi.test.js` ikisini aynı işlerle karşılaştırır.
 - Taşma `clientWidth` ile ölçülür: telefon öykünmesinde `innerWidth` taşan içerikle birlikte büyür ve taşmayı gizler.

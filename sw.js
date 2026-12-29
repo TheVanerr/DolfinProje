@@ -9,6 +9,7 @@ const DOSYALAR = [
   'js/app.js', 'js/arac.js', 'js/ayar.js', 'js/baglam.js', 'js/bildirimler.js', 'js/cekirdek.js', 'js/depo.js', 'js/foto.js', 'js/fotolar.js', 'js/giris.js',
   'js/gunluk.js', 'js/kapi.js', 'js/karar.js', 'js/kisisec.js', 'js/liste.js', 'js/ornek.js', 'js/ortam.js', 'js/paylas.js', 'js/pencere.js', 'js/proje.js', 'js/ses.js', 'js/surum.js', 'js/takvim.js',
   'js/testkapi.js', 'js/testmodu.js', 'js/tutanak.js', 'js/yardim.js', 'js/yerel.js', 'js/yukle.js',
+  'assets/font/barlow-regular.woff2', 'assets/font/barlow-medium.woff2', 'assets/font/barlow-semibold.woff2', 'assets/font/barlow-bold.woff2',
   'assets/dolfin.png', 'assets/karekod.svg', 'assets/rozet-96.png', 'assets/simge.svg', 'assets/simge-180.png', 'assets/simge-192.png', 'assets/simge-512.png', 'assets/simge-maskeli-512.png'
 ];
 

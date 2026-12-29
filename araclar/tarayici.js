@@ -83,7 +83,8 @@ export async function tarayici({ en, boy, telefon = false, once = '', ek = [], g
     },
     yaz: (metin) => g('Input.insertText', { text: metin }),
     async enter() { for (const type of ['keyDown', 'keyUp']) await g('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type === 'keyDown' ? '\r' : undefined }); },
-    resim: async () => Buffer.from((await g('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })).data, 'base64'),
+    async esc() { for (const type of ['keyDown', 'keyUp']) await g('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); },
+    resim: async (butunSayfa = true) => Buffer.from((await g('Page.captureScreenshot', { format: 'png', captureBeyondViewport: butunSayfa })).data, 'base64'),
     pdf: async () => Buffer.from((await g('Page.printToPDF', { preferCSSPageSize: true, printBackground: true })).data, 'base64'),
     async kapat() {
       const bitti = new Promise((r) => { surec.once('exit', r); });

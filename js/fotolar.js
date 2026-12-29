@@ -54,7 +54,8 @@ export const fotoSil = guvenli(async (pid, f, once = () => {}) => {
 });
 /** Fotoğrafın köşesindeki silme düğmesi; yazma yetkisi yoksa çizilmez */
 export const fotoSilDugmesi = (pid, f) => yazabilir() && h('button', { type: 'button', class: 'foto-sil', title: 'Fotoğrafı sil', 'aria-label': `Fotoğrafı sil: ${f.ad}`, onclick: () => fotoSil(pid, f) }, simge('sil'));
-export const fotoKutusu = (pid, f) => h('div', { class: 'foto-kutu' }, resimKoy(h('a', { class: 'foto', href: `#/p/${pid}/f/${f.id}`, 'aria-label': `Fotoğrafı aç: ${f.ad}` }, h('span', {}, f.kucuk ? '' : f.ad)), pid, f), fotoSilDugmesi(pid, f));
+/** altYazi: fotoğrafın eklendiği kaydın yazısı */
+export const fotoKutusu = (pid, f, altYazi) => h('div', { class: 'foto-kutu' }, resimKoy(h('a', { class: 'foto', href: `#/p/${pid}/f/${f.id}`, 'aria-label': `Fotoğrafı aç: ${f.ad}` }, h('span', {}, f.kucuk ? '' : f.ad)), pid, f), fotoSilDugmesi(pid, f), altYazi && h('p', { class: 'foto-ad' }, altYazi));
 
 /** Kayda bağlı olmayan fotoğrafın toplantısı eklendiği gündür */
 export const fotoGunu = (f) => gunOku(new Date(f.olusturma));

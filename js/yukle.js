@@ -34,7 +34,7 @@ export function yuklemeKarti() {
   if (TEST || kuruluMu() || localStorage.getItem(KAPATILDI) || !matchMedia('(pointer: coarse)').matches) return null;
   const kart = h('div', { class: 'oneri' }, h('img', { src: 'assets/simge-192.png', alt: '' }),
     h('div', {}, h('strong', {}, 'Uygulama olarak yükleyin'), h('p', {}, 'Ana ekrandan tek dokunuşla, tam ekran açılır.')),
-    h('button', { type: 'button', class: 'btn ana', onclick: yukle }, 'Yükle'),
+    h('button', { type: 'button', class: 'btn', onclick: yukle }, 'Yükle'),
     h('button', { type: 'button', class: 'simge-btn', 'aria-label': 'Kapat', onclick: () => { localStorage.setItem(KAPATILDI, '1'); kart.remove(); } }, simge('kapat')));
   return kart;
 }

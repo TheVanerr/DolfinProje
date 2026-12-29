@@ -5,7 +5,7 @@ Adres: **https://thevanerr.github.io/DolfinProje/**
 
 ## Toplantıda
 
-1. Projeyi açın (yoksa **Yeni proje**: seri no, firma, makine modeli). Üstte önceki toplantılardan açık kalan işler durur.
+1. Projeyi açın (yoksa **Yeni proje**: seri no, firma, makine modeli). Projeler sayfasında karta dokununca proje penceresi açılır; **Bugünkü toplantıya yaz** yazma kutusunu getirir.
 2. Toplantıdakilerin yüzüne dokunun (**Herkes** hepsini seçer, **Başka** listede olmayanı ekler).
 3. Konuşulanı yazıp Enter'a basın ya da **Sesle yaz** deyip konuşun; "kaydet" deyince kaydedilir. Türünü üstten seçin: **Not** (konuşulan), **Karar**, **İş** (sorumlusu ve termini olur, yapılınca işaretlenir). Fotoğraf eklenebilir ya da yapıştırılabilir.
 4. Bitince **Tutanak**: Dolfin başlıklı sayfa yazdırılır, PDF olarak kaydedilir ya da yazı olarak paylaşılır.
@@ -14,7 +14,7 @@ Birkaç kişi aynı anda yazabilir; yazılanlar öbür ekranlara yaklaşık 15 s
 
 **Toplantı ekibi** (sağ üstteki durum düğmesi): katılan ve sorumlu seçilirken görünen adlar. Yönetici adın altına Gmail adresini yazınca o kişi giriş izni alır; yetki **Kişiler**'den değiştirilir.
 
-**Bildirim:** Projeler sayfasındaki **Bildirimleri aç** ile her cihazda bir kez açılır (iPhone'da önce ana ekrana eklenir). İş verilince ve termin yaklaşınca, yalnız mesai saatlerinde gelir. Mesai saatlerini yönetici, durum düğmesi → **Bildirimler**'den değiştirir. Kişinin hangi işlerin sorumlusu olduğu **Toplantı ekibi**'nde adının altındaki Gmail adresinden bilinir.
+**Bildirim:** Yapılacaklar sayfasındaki **Bildirimleri aç** ile her cihazda bir kez açılır (iPhone'da önce ana ekrana eklenir). İş verilince ve termin yaklaşınca, yalnız mesai saatlerinde gelir. Mesai saatlerini yönetici, durum düğmesi → **Bildirimler**'den değiştirir. Kişinin hangi işlerin sorumlusu olduğu **Toplantı ekibi**'nde adının altındaki Gmail adresinden bilinir.
 
 **Sesle yazma** en iyi Chrome'da çalışır ve internet ister. Uygulama sesi kaydetmez; tarayıcı, yazıya çevirmek için sesi kendi hizmetine (Google, Microsoft ya da Apple) gönderir. iPhone'da ana ekrandaki uygulamada açılmazsa klavyedeki mikrofon kullanılır.
 
@@ -55,6 +55,7 @@ Derleme ve paket yoktur, Node.js yeter. Cursor'da **Terminal → Run Task** (Ctr
 
 | İş | Komut |
 |---|---|
+| Yayınlamadan dene: örnek veri, gizli pencere, kapatınca denenenler silinir | `dene.cmd` dosyasına çift tıklayın |
 | Aç; kaydettikçe sayfa yenilenir | `node araclar/sunucu.js` |
 | Denetle (testler ve bütün ekranlar, görüntüler `ekran/` klasöründe) | `node araclar/yayinla.js --denetle` |
 | Yayınla | `node araclar/yayinla.js "ne değişti"` |

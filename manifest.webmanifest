@@ -7,8 +7,8 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#d40000",
+  "background_color": "#e9ecf0",
+  "theme_color": "#e9ecf0",
   "icons": [
     {
       "src": "assets/simge-192.png",

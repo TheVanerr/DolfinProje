@@ -23,7 +23,7 @@ const KONUSMA = `window.SpeechRecognition = window.webkitSpeechRecognition = cla
 window.soyle = (transcript) => { const o = window.dinleyen; const s = [{ transcript, confidence: 0.9 }]; s.isFinal = true; o.onresult({ results: [s], resultIndex: 0 }); o.stop(); };`;
 
 // En dar telefon, geniş harfli yazı tipi: her cihazın yazı tipi başka, burada sığan yazı orada taşabilir
-const GENIS_YAZI = "{ const s = new CSSStyleSheet(); s.replaceSync('html, h1, h2, h3, .kart-seri, .ozet strong { font-family: Verdana, \"DejaVu Sans\", sans-serif !important; }'); document.adoptedStyleSheets = [s]; }";
+const GENIS_YAZI = "{ const s = new CSSStyleSheet(); s.replaceSync('html { font-family: Verdana, \"DejaVu Sans\", sans-serif !important; }'); document.adoptedStyleSheets = [s]; }";
 
 async function gez(ad, { once = '', ...boyut }) {
   const t = await tarayici({ ...boyut, once: KONUSMA + once });
@@ -37,7 +37,7 @@ async function gez(ad, { once = '', ...boyut }) {
     const bozuk = await t.js('return [...document.images].filter((i) => i.complete && !i.naturalWidth && i.getClientRects().length).map((i) => i.src)');
     if (bozuk.length) sorunlar.push(`${ad} › ${ne}: resim açılmıyor: ${bozuk.join(', ')}`);
     for (const h of t.hatalar.splice(0)) sorunlar.push(`${ad} › ${ne}: ${h}`);
-    writeFileSync(path.join(CIKTI, `${ad}-${String(sira).padStart(2, '0')}-${ne}.png`), await t.resim());
+    writeFileSync(path.join(CIKTI, `${ad}-${String(sira).padStart(2, '0')}-${ne}.png`), await t.resim(!await t.js("return document.documentElement.classList.contains('kilit')"))); // proje penceresi ekran kadardır, arkası uzamasın
   };
   const ac = async (adres, kosul, ne) => { yer = ne; await t.js(`location.hash = ${JSON.stringify(adres)}`); await t.olana(kosul, ne); await bak(ne); };
   const pencere = async (ne, kosul = "document.querySelector('dialog[open]')") => { await t.olana(kosul, ne); await bak(ne); await t.js("document.querySelectorAll('dialog').forEach((d) => d.close())"); };
@@ -57,13 +57,34 @@ async function gez(ad, { once = '', ...boyut }) {
   const ESITLENDI = "document.querySelector('#durum').classList.contains('tamam')";
   try {
     await t.git(`${s.adres}?test`);
-    await t.olana("document.querySelectorAll('.kart').length >= 4 && document.querySelector('.kart img')", 'projeler');
+    await t.olana("document.querySelectorAll('a.kart').length >= 11", 'projeler');
     await bak('projeler');
-    await ac('#/acik', "document.querySelectorAll('.karar').length", 'yapilacaklar');
-    // Geri sayım: terminli her açık işte var, süre dolunca kendiliğinden kırmızıya döner
-    const sayac = await t.js("const l = [...document.querySelectorAll('.sayac')]; const e = l.find((x) => !x.classList.contains('gecti')); const once = e.textContent; e.dataset.termin = '2026-01-01'; (await import('./js/karar.js')).sayaclariTazele(); const sonuc = [l.every((x) => /^(\\d+ gün \\d+ saat |\\d+ saat )?\\d+ dakika (kaldı|gecikti)$/.test(x.textContent)), l.length === document.querySelectorAll('[title=Termin]').length, once.endsWith('kaldı') && e.matches('.gecti') && e.textContent.endsWith('gecikti')]; return sonuc.join()");
+    // Arama toplantıda geçen kelimeyi de bulur, kart o kayda gider
+    const ara = (yazi) => t.js(`const g = document.querySelector('.arama input'); g.value = ${JSON.stringify(yazi)}; g.dispatchEvent(new Event('input'))`);
+    await ara('nozul siparişi');
+    await t.olana("document.querySelectorAll('a.kart').length === 1 && document.querySelector('.kart-bulunan')?.textContent === 'Nozul siparişi verilecek' && document.querySelector('a.kart').hash.startsWith('#/p/ornek-rulman/k/')", 'arama');
+    await bak('arama');
+    await ara('olmayan kelime');
+    await t.olana("document.querySelector('.liste-bos:not([hidden]) strong')?.textContent === 'Sonuç yok'", 'sonuçsuz arama');
+    await ara('');
+    await t.js("document.querySelectorAll('.secim.kayan button')[1].click()");
+    await t.olana("document.querySelectorAll('a.kart').length === 2 && document.querySelectorAll('.kart-bitti').length === 2", 'tamamlananlar');
+    await bak('tamamlanan');
+    await t.js("document.querySelectorAll('.secim.kayan button')[0].click()");
+    await t.olana("document.querySelectorAll('a.kart').length >= 11", 'devam edenler');
+    // Pencere Esc ile kapanır, klavye odağı açılan karta döner
+    await t.tikla('a.kart[href$=ornek-rulman]');
+    await t.olana("document.querySelector('.proje h1')?.textContent === '2600102'", 'proje penceresi');
+    await t.esc();
+    await t.olana("location.hash === '#/' && !document.querySelector('.proje') && document.activeElement?.matches('a.kart[href$=ornek-rulman]')", 'pencere Esc ile kapanmadı ya da odak karta dönmedi');
+    await ac('#/acik', "document.querySelectorAll('.is-kart').length", 'yapilacaklar');
+    // Geri sayım: terminli her açık işte var, süre dolunca kendiliğinden “gecikti” olur
+    const sayac = await t.js("const l = [...document.querySelectorAll('.sayac')]; const e = l.find((x) => !x.classList.contains('gecti')); const once = e.textContent; e.dataset.termin = '2026-01-01'; (await import('./js/karar.js')).sayaclariTazele(); const sonuc = [l.every((x) => /^(\\d+ gün \\d+ saat |\\d+ saat )?\\d+ dakika (kaldı|gecikti)$/.test(x.textContent)), l.length === document.querySelectorAll('.is-kart .yaprak').length, once.endsWith('kaldı') && e.matches('.gecti') && e.textContent.endsWith('gecikti')]; return sonuc.join()");
     if (sayac !== 'true,true,true') sorunlar.push(`${ad} › geri sayım: ${sayac}`);
-    await ac('#/p/ornek-otomotiv', "document.querySelector('.yaz') && document.querySelector('.foto img')", 'proje');
+    await ac('#/p/ornek-otomotiv', "document.querySelector('.p-yaz') && document.querySelector('.foto')", 'proje');
+    await t.tikla('.p-yaz');
+    await t.olana("document.querySelector('.yaz:not([hidden])')", 'yazma kutusu');
+    await bak('yazma-kutusu');
     await t.tikla('.yuzler .yuz[aria-label="Murat Demir"]');
     await t.olana("document.querySelector('.yuzler .yuz[aria-label=\"Murat Demir\"]').getAttribute('aria-pressed') === 'true' && document.querySelector('.katilan-ozet').textContent === '3 kişi'", 'katılan seçilmedi');
     // Tarih, ardından saat
@@ -75,7 +96,7 @@ async function gez(ad, { once = '', ...boyut }) {
     await t.js("[...document.querySelectorAll('.takvim [aria-label=Dakika] button')].find((b) => b.textContent === '45').click()");
     await bak('saat');
     await t.tikla('.takvim .btn.ana');
-    await t.olana("document.querySelector('.zaman .tarih:last-child').textContent === '14:45' && document.querySelector('.toplanti h3').textContent.endsWith(', 14:45')", 'saat kaydedilmedi');
+    await t.olana("document.querySelector('.zaman .tarih:last-child').textContent === '14:45' && document.querySelector('.gun[aria-pressed=true]').textContent.includes('14:45')", 'saat kaydedilmedi');
     await t.tikla('.kalan summary');
     await kayit('not', 'Denetim notu');
     await t.tikla('.yaz [data-tur=is]');
@@ -107,8 +128,17 @@ async function gez(ad, { once = '', ...boyut }) {
     await geriAl('Fotoğraf silindi');
     await t.olana("document.querySelector('.fotolar [href$=f-genel]')", 'silinen fotoğraf geri gelmedi');
     // Tutanaktaki fotoğraf
-    const tutanak = await t.js("return [...document.querySelectorAll('.toplanti a.btn')][1].hash");
-    await ac(tutanak, "document.querySelector('.tutanak .t-foto img')", 'tutanak');
+    await t.tikla('.gun:nth-child(2)');
+    await t.olana("document.querySelector('.gun:nth-child(2)[aria-pressed=true]') && document.querySelector('.bolum-foto .foto-ad')", 'önceki toplantı');
+    await bak('onceki-toplanti');
+    await t.tikla('[data-ad=kararlar]');
+    await t.olana("document.querySelectorAll('.butun .karar-satiri').length === 2", 'bütün kararlar');
+    await bak('butun-kararlar');
+    await t.tikla('[data-ad=fotograflar]');
+    await t.olana("document.querySelectorAll('.p-panel:not([hidden]) .foto').length === 3", 'projenin fotoğrafları');
+    await bak('fotograflar');
+    await t.tikla('[data-ad=toplanti]');
+    await ac(await t.js("return document.querySelector('.gun-dugme a.btn').hash"), "document.querySelector('.tutanak .t-foto img')", 'tutanak');
     const fotoSay = "document.querySelectorAll('.tutanak .t-foto').length";
     const once = await t.js(`return ${fotoSay}`);
     await t.tikla('.tutanak .foto-sil');
@@ -124,30 +154,43 @@ async function gez(ad, { once = '', ...boyut }) {
     if (await cumleYaz(cumle)) sorunlar.push(`${ad} › Sil düğmesi doğru cümleyle açılmadı`);
     await bak('toplanti-sil');
     await t.tikla('dialog[open] .btn.ana');
-    await t.olana("!document.querySelector('.toplanti') && !document.querySelector('.foto')", 'toplantı silinmedi');
+    await t.olana("document.querySelector('.toplanti .bos') && !document.querySelector('.foto')", 'toplantı silinmedi');
     await geriAl('Toplantı silindi');
-    await t.olana("document.querySelectorAll('.toplanti .karar').length === 2 && document.querySelector('.toplanti h3').textContent.endsWith(', 14:30') && document.querySelector('.foto')", 'silinen toplantı geri gelmedi');
-    await ac('#/yardim', "document.querySelectorAll('.y-bolum').length >= 10", 'yardim');
+    await t.olana("document.querySelectorAll('.toplanti .karar').length === 2 && document.querySelector('.gun-bas .saat')?.textContent === '14:30' && document.querySelector('.foto')", 'silinen toplantı geri gelmedi');
+    await ac('#/yardim', "document.querySelectorAll('.y-bolum').length >= 10 && document.querySelector('.y-ornek .kart-sayi b')?.textContent === '2 toplantı'", 'yardim');
     await t.js("document.querySelector('.y-yaz textarea').value = 'Yardımda deneme'");
     await t.tikla('.y-yaz .btn.ana');
     await t.olana("document.querySelector('.y-satirlar .karar-metin').textContent === 'Yardımda deneme'", 'yardımdaki örnek çalışmadı');
     await ac('#/p/ornek-uzun', "document.querySelector('h1').textContent.startsWith('2600103')", 'uzun-yazilar');
-    const gun = await t.js("return document.querySelector('.toplanti a.btn').hash");
+    const gun = await t.js("return document.querySelector('.gun-dugme a.btn').hash");
     await ac(gun, "document.querySelector('.tutanak section')", 'uzun-tutanak');
     writeFileSync(path.join(CIKTI, `${ad}-tutanak.pdf`), await t.pdf());
-    await ac('#/p/ornek-bos', "document.querySelector('.toplanti') === null && document.querySelector('.karar-bolum .bos')", 'bos-proje');
+    await ac('#/p/ornek-bos', "document.querySelector('.toplanti .bos')", 'bos-proje');
     // Proje de cümleyle silinir
-    await t.tikla('.proje-bas .duzenle');
+    await t.tikla('.p-bas .duzenle');
     await t.tikla('dialog[open] .btn.tehlike');
     await t.olana("document.querySelector('.cumle strong')?.textContent === '2600104 projesini sil'", 'proje silme cümlesi');
     if (await cumleYaz('2600104 projesini sil')) sorunlar.push(`${ad} › Proje silme düğmesi açılmadı`);
     await t.js("[...document.querySelectorAll('dialog')].pop().querySelector('.btn.ana').click()");
-    await t.olana("location.hash === '#/' && document.querySelector('.kart') && !document.querySelector('.kart[href$=ornek-bos]')", 'proje silinmedi');
+    await t.olana("location.hash === '#/' && document.querySelector('a.kart') && !document.querySelector('.kart[href$=ornek-bos]')", 'proje silinmedi');
     await geriAl('Proje silindi');
     await t.olana("document.querySelector('.kart[href$=ornek-bos]')", 'silinen proje geri gelmedi');
-    await ac('#/', "document.querySelector('.sayfa-bas .btn.ana')", 'liste');
-    await t.tikla('.sayfa-bas .btn.ana');
-    await pencere('yeni-proje');
+    await ac('#/', "document.querySelector('.yeni-kart button')", 'liste');
+    // Yeni proje: panel kapanır, liste ekranda kalır, iletiden projeye gidilir
+    await ara('nozul');
+    await t.tikla('.yeni-kart button');
+    await t.olana("document.querySelector('dialog.yan[open] input[name=seriNo]')", 'yeni proje paneli');
+    await bak('yeni-proje');
+    for (const [alan, deger] of [['seriNo', '2600199'], ['firma', 'Denetim Makine Ltd.'], ['model', 'KBN 2']]) {
+      await t.js(`document.querySelector('dialog [name=${alan}]').focus()`);
+      await t.yaz(deger);
+    }
+    await t.tikla('dialog.yan .btn.kirmizi');
+    await t.olana("!document.querySelector('dialog') && location.hash === '#/' && document.querySelector('.kart-seri').textContent === '2600199' && !document.querySelector('.arama input').value", 'eklenen proje listede görünmedi');
+    await bak('proje-eklendi');
+    await geriAl('2600199 eklendi');
+    await t.olana("location.hash.startsWith('#/p/') && document.querySelector('h1')?.textContent === '2600199'", 'iletiden projeye gidilmedi');
+    await ac('#/', "document.querySelector('.yeni-kart button')", 'liste-son');
     await t.js("location.hash = '#/yeni'"); // ana ekran kısayolu
     await t.olana("document.querySelector('dialog[open] input[name=seriNo]') && location.hash === '#/'", 'yeni proje kısayolu');
     await t.js("document.querySelectorAll('dialog').forEach((d) => d.close())");
@@ -168,10 +211,10 @@ async function gez(ad, { once = '', ...boyut }) {
     await t.olana("document.querySelector('.adres[aria-label=\"Gmail: Murat Demir\"]')?.value === 'murat@example.com' && document.querySelectorAll('dialog[open]').length === 1", 'adres kaydedilmedi');
     await pencere('ekip');
     // Bildirim: karttan açılır, ayarlar kapıya yazılır
-    await t.js("location.hash = '#/'");
+    await t.js("location.hash = '#/acik'");
     await t.olana("document.querySelector('.bildirim-kart')", 'bildirim kartı');
     await bak('bildirim-karti');
-    await t.tikla('.bildirim-kart .btn.ana');
+    await t.tikla('.bildirim-kart .btn');
     await t.olana("document.querySelector('.bildirim-durum.acik') && document.querySelector('.tercihler') && document.querySelectorAll('.mesai').length === 2 && !document.querySelector('.bildirim-kart')", 'bildirim açılmadı');
     await t.js("[...document.querySelectorAll('.mesai .cip')].find((b) => b.textContent === 'Cmt').click()");
     await t.olana("document.querySelector('.bildirim-ayar').innerText.includes('Pzt–Cmt 08:00–18:00')", 'mesai günü kaydedilmedi');
@@ -181,7 +224,7 @@ async function gez(ad, { once = '', ...boyut }) {
     await t.olana("document.querySelector('.tercihler input') && !document.querySelector('.tercihler input').checked && !document.querySelector('dialog .btn.ana').disabled", 'tercih kaydedilmedi');
     await pencere('bildirimler');
     await t.js("location.hash = '#/benim'");
-    await t.olana("location.hash === '#/acik' && document.querySelector('.sayfa-bas select').selectedOptions[0].text === 'Benim işlerim' && [...document.querySelectorAll('.karar.is')].every((e) => e.innerText.includes('Deniz Yönetici'))", 'benim işlerim açılmadı');
+    await t.olana("location.hash === '#/acik' && document.querySelector('.arac select').selectedOptions[0].text === 'Benim işlerim' && [...document.querySelectorAll('.is-kart')].every((e) => e.innerText.includes('Deniz Yönetici'))", 'benim işlerim açılmadı');
     await hesaptan('Uygulamayı yükle', 'yukleme');
     await hesaptan('Telefonda aç', 'karekod');
     // Galeriden paylaşılan fotoğraf: sw.js karşılar, sayfa projeyi sorar
@@ -194,22 +237,29 @@ async function gez(ad, { once = '', ...boyut }) {
     await t.olana("document.querySelector('h1')?.textContent === '2600102'", 'rulman projesi');
     await t.js("[...document.querySelectorAll('.test-cubuk button')].find((b) => b.textContent === 'Bağlantıyı kes').click()");
     await t.olana("document.querySelector('#durum').textContent.startsWith('Çevrimdışı')", 'çevrimdışı');
+    await t.tikla('.p-yaz');
     await kayit('not', 'Çevrimdışı yazıldı');
     await bak('cevrimdisi');
     await t.js("[...document.querySelectorAll('.test-cubuk button')].find((b) => b.textContent === 'Bağlantıyı aç').click()");
     await t.olana(ESITLENDI, 'bağlantı gelince gitmedi');
     await t.js("[...document.querySelectorAll('.test-cubuk button')].find((b) => b.textContent === 'Başkası yazsın').click()");
-    await t.olana("document.querySelector('.toplantilar, .karar-bolum').innerText.includes('başka cihazdan yazdı')", 'başkasının yazdığı gelmedi');
+    await t.olana("document.querySelector('.toplanti').innerText.includes('başka cihazdan yazdı')", 'başkasının yazdığı gelmedi');
     await kim('ayse@example.com');
     await ac('#/', "document.querySelector('.ben-kimim .cip')", 'siz-kimsiniz');
     await t.js("[...document.querySelectorAll('.ben-kimim .cip')].find((b) => b.textContent.includes('Ayşe Kaya')).click()");
-    await t.olana("!document.querySelector('.ben-kimim') && document.querySelector('h1').textContent === 'Merhaba Ayşe'", 'ekipte adını seçemedi');
+    await t.olana("!document.querySelector('.ben-kimim') && document.querySelector('#bildirim span').textContent === 'Merhaba Ayşe Kaya'", 'ekipte adını seçemedi');
     await t.js("location.hash = '#/p/ornek-rulman'");
     await kim('izleyen@example.com');
     await t.olana("document.querySelector('.toplanti')", 'izleyenin projesi');
-    if (await t.js("return !!document.querySelector('.yaz, .duzenle') || !document.querySelector('#kisiler').hidden")) sorunlar.push(`${ad} › yalnız gören kişi yazma ya da Kişiler düğmesini görüyor`);
+    if (await t.js("return !!document.querySelector('.yaz, .p-yaz, .duzenle') || !document.querySelector('#kisiler').hidden")) sorunlar.push(`${ad} › yalnız gören kişi yazma ya da Kişiler düğmesini görüyor`);
     await bak('yalniz-goren');
     if (await t.js("return Object.keys(localStorage).some((k) => k.startsWith('dolfinproje_'))")) sorunlar.push(`${ad} › test modu gerçek uygulamanın kayıtlarına yazdı`);
+    // Hiç proje yokken: arama yok, tek asıl düğme "Yeni proje". Eşitleme sürerken boşaltılırsa yarıda kalan okuma hata verir
+    await t.olana("/^(Kayıtlı|Gönderilecek)/.test(document.querySelector('#durum').textContent)", 'izleyenin eşitlemesi');
+    await t.js("window.eski = 1; sessionStorage.setItem('dolfinprojetest_kaynak', 'bos'); await (await import('./js/yerel.js')).tarayiciYerel('dolfinprojetestkapi').bosalt(); location.hash = '#/'; (await import('./js/baglam.js')).cihaziBosalt()");
+    await t.olana("!window.eski && document.querySelector('.liste-bos .btn.kirmizi')", 'boş liste');
+    if (await t.js("return [...document.querySelectorAll('.arac, .yeni-kart button')].some((e) => e.getClientRects().length)")) sorunlar.push(`${ad} › boş listede arama ya da ikinci düğme görünüyor`);
+    await bak('bos-liste');
     await t.git(s.adres);
     await t.olana("document.querySelector('.giris img')?.naturalWidth && document.querySelector('.giris input')", 'giriş ekranı');
     await bak('giris');

@@ -1,7 +1,7 @@
 /* Ekranların ortak bağlamı: oturum, kapı, depo, bildirim */
 
 import { KAPI } from './ayar.js';
-import { h } from './arac.js';
+import { adlariTani, h } from './arac.js';
 import { ekipUyeleri } from './cekirdek.js';
 import { hataYaz } from './gunluk.js';
 import { kapiKur } from './kapi.js';
@@ -24,7 +24,7 @@ export const yazabilir = () => !oturum.ben || oturum.ben.y !== 'okur';
 export const yonetici = () => !!oturum.ben && oturum.ben.y === 'yonetici';
 /** Ekip listesi (eşitlenen kayıt); ekranlar beklemesin diye bellekte durur, ekipAl tazeler */
 export let ekip = [];
-export const ekipAl = async () => { ekip = ekipUyeleri(await depo.ekip()); };
+export const ekipAl = async () => { ekip = ekipUyeleri(await depo.ekip()); adlariTani(ekip.map((u) => u.ad)); };
 /** Ekipte kendini seçmiş kişinin adı oradan gelir, yoksa giriş listesindeki ad */
 export const kisiAdi = (adres) => (ekip.find((u) => u.hesap === adres) || {}).ad || ((oturum.kisiler || []).find((k) => k.e === adres) || {}).a || String(adres || '').split('@')[0];
 
@@ -95,7 +95,7 @@ export function bildir(metin, { hata = false, dugme, tikla, sure = hata ? 9000 :
   const b = document.getElementById('bildirim');
   b.className = `bildirim${hata ? ' hata' : ''}`;
   b.replaceChildren(h('span', {}, metin));
-  if (dugme) b.append(h('button', { type: 'button', class: 'btn', onclick: () => { b.hidden = true; tikla(); } }, dugme));
+  if (dugme) b.append(h('i', { 'aria-hidden': 'true' }, '·'), h('button', { type: 'button', class: 'btn', onclick: () => { b.hidden = true; tikla(); } }, dugme));
   b.hidden = false;
   clearTimeout(saat);
   if (sure) saat = setTimeout(() => { b.hidden = true; }, sure);

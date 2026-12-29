@@ -1,6 +1,6 @@
 /* Pencereler: proje bilgileri, hesap, kişiler, kapı ayarları */
 
-import { avatar, h, kisaGun, simge, tarihSaat } from './arac.js';
+import { avatar, azHareket, h, kisaGun, simge, tarihSaat } from './arac.js';
 import { adlar, alanYaz, kayitKimligi, kisiListesi, sade, simdi, yeniProje } from './cekirdek.js';
 import { benimAdim, bildir, cagir, cihaziBosalt, depo, ekip, ekipAl, guvenli, kapili, kisiAdi, oturum, oturumYaz, yazabilir, yonetici } from './baglam.js';
 import { bildirimPenceresi, bildirimVar } from './bildirimler.js';
@@ -10,13 +10,22 @@ import { TEST } from './ortam.js';
 import { SURUM } from './surum.js';
 import { kuruluMu, telefondaAc, yukle } from './yukle.js';
 
-export function pencere(icerik) {
+const KAPANMA_MS = 180; // css/stil.css > dialog.yan.kapaniyor ile aynı
+/** yan: ortada değil, sağdan kayan panel. Kayarak kapanması için d.close() yerine d.kapat() çağrılır */
+export function pencere(icerik, { yan = false } = {}) {
   let yazildi = false;
   const d = h('dialog', {
+    class: yan ? 'yan' : null,
     onclose: () => d.remove(),
-    onclick: (e) => { if (e.target === d && !yazildi) d.close(); },
+    oncancel: (e) => { if (yan && e.target === d) { e.preventDefault(); d.kapat(); } },
+    onclick: (e) => { if (e.target === d && !yazildi) d.kapat(); },
     oninput: () => { yazildi = true; }
   }, icerik);
+  d.kapat = () => {
+    if (!yan || azHareket()) { d.close(); return; }
+    d.classList.add('kapaniyor');
+    setTimeout(() => d.close(), KAPANMA_MS);
+  };
   document.getElementById('pencereler').append(d);
   d.showModal();
   return d;
@@ -50,32 +59,42 @@ export const cumleyleSil = ({ baslik, metin, cumle }) => sor(({ evet, vazgec }) 
 
 /* ── Proje ── */
 
-export function projePenceresi(proje) {
+/** proje: düzenlenen kayıt, ortada açılır. Yoksa yeni proje panelidir, kaydedilince eklendi(yeni) çağrılır */
+export function projePenceresi(proje, eklendi) {
   const alan = (ad, etiket, ek) => h('label', { class: 'alan' }, h('span', {}, etiket),
     h('input', { class: 'girdi', name: ad, value: (proje && proje[ad]) || '', required: true, maxLength: 80, autocomplete: 'off', ...ek }));
   const hata = hataSatiri();
   const bitti = h('input', { type: 'checkbox', checked: !!(proje && proje.bitti) });
   let onay = '';
   let d = null;
-  const kaydet = guvenli(async (e) => {
+  const kaydetBtn = h('button', { class: proje ? 'btn ana' : 'btn kirmizi' }, proje ? 'Kaydet' : 'Projeyi ekle');
+  let suruyor = false; // çift tıklama ya da panel kapanırken basılan Enter aynı projeyi iki kez eklemesin
+  const gonder = guvenli(async (e) => {
     e.preventDefault();
-    const f = new FormData(e.target);
+    if (suruyor) return;
+    suruyor = true;
+    try { suruyor = await kaydet(e.target); } catch (x) { suruyor = false; throw x; }
+  });
+  /** @returns kaydedildi mi */
+  const kaydet = async (form) => {
+    const f = new FormData(form);
     const v = Object.fromEntries(['seriNo', 'firma', 'model'].map((a) => [a, String(f.get(a)).trim()]));
-    if (!v.seriNo || !v.firma || !v.model) { hata.textContent = 'Üç alanı da doldurun.'; return; }
+    if (!v.seriNo || !v.firma || !v.model) { hata.textContent = 'Üç alanı da doldurun.'; return false; }
     const ayni = (await depo.projeler()).find((p) => p.seriNo === v.seriNo && (!proje || p.id !== proje.id));
     if (ayni && onay !== v.seriNo) {
       onay = v.seriNo;
       hata.textContent = `Bu seri no zaten var: ${ayni.firma} ${ayni.model}. Yine de kaydetmek için bir daha basın.`;
-      return;
+      return false;
     }
     if (proje) await depo.projeDegistir(proje.id, (p) => alanYaz(p, { ...v, bitti: bitti.checked ? p.bitti || simdi() : null }));
     else {
       const yeni = yeniProje(v);
       await depo.projeEkle(yeni);
-      location.hash = `#/p/${yeni.id}`;
+      eklendi(yeni);
     }
-    d.close();
-  });
+    d.kapat();
+    return true;
+  };
   const sil = guvenli(async () => {
     if (!await cumleyleSil({
       baslik: 'Proje silinsin mi?', metin: `${proje.seriNo} · ${proje.firma} · ${proje.model}. Bütün toplantıları ve fotoğraflarıyla silinir.`, cumle: `${proje.seriNo} projesini sil`
@@ -86,14 +105,13 @@ export function projePenceresi(proje) {
     await isaretle(true);
     bildir('Proje silindi', { dugme: 'Geri al', tikla: guvenli(() => isaretle(false)), sure: 10000 });
   });
-  d = pencere(h('form', { class: 'pencere', onsubmit: kaydet },
-    h('h2', {}, proje ? 'Proje bilgileri' : 'Yeni proje'),
+  d = pencere(h('form', { class: 'pencere', onsubmit: gonder },
+    proje ? h('h2', {}, 'Proje bilgileri') : h('div', { class: 'yan-bas' }, h('h2', {}, 'Yeni proje'), h('button', { type: 'button', class: 'simge-btn', title: 'Kapat', 'aria-label': 'Kapat', onclick: () => d.kapat() }, simge('kapat'))),
     alan('seriNo', 'Seri no', { autofocus: !proje }), alan('firma', 'Firma adı'), alan('model', 'Makine modeli'),
     proje && h('label', { class: 'onay' }, bitti, 'Proje tamamlandı'), hata,
     h('div', { class: 'pencere-alt' },
       proje && dugme('Projeyi sil', sil, 'sade tehlike solda'),
-      dugme('Vazgeç', () => d.close()),
-      h('button', { class: 'btn ana' }, proje ? 'Kaydet' : 'Proje aç'))));
+      dugme('Vazgeç', () => d.kapat()), kaydetBtn)), { yan: !proje });
 }
 
 /* ── Hesap ── */
@@ -350,4 +368,4 @@ export function kapiUyarisi(s) {
   if (bitis && Date.parse(bitis) - Date.now() < 21 * 864e5) return { yazi: `GitHub anahtarının süresi ${kisaGun(bitis)} günü doluyor, yenileyin.`, ...ac };
   return null;
 }
-export const yeniProjeDugmesi = () => yazabilir() && dugme([simge('arti'), 'Yeni proje'], () => projePenceresi(), 'ana');
+export const yeniProjeDugmesi = (eklendi) => yazabilir() && dugme([simge('arti'), 'Yeni proje'], () => projePenceresi(null, eklendi), 'kirmizi');

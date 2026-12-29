@@ -5,14 +5,14 @@ import { bugun, h } from './arac.js';
 import { alanYaz, kayitKimligi, simdi, sonHareket } from './cekirdek.js';
 import { kucukResim } from './foto.js';
 import { ozet } from './kapi.js';
-import { AD } from './ortam.js';
+import { AD, GELISTIRME } from './ortam.js';
 import { KISILER, ornekVeri } from './ornek.js';
 import { KOD, testKapisi } from './testkapi.js';
 import { tarayiciYerel } from './yerel.js';
 
 const GERCEK = 'dolfinproje';
 const KOPUK = `${AD}_kopuk`;
-const KAYNAK = `${AD}_kaynak`; // sayfa yenilenince hangi veriyle dolacağı
+const KAYNAK = `${AD}_kaynak`; // sayfa yenilenince hangi veriyle dolacağı: ornek, gercek ya da bos (düğmesi yok, ekran denetimi boş listeye bununla bakar)
 const kilit = (ad) => (navigator.locks ? (fn) => navigator.locks.request(`${AD}-${ad}`, fn) : (fn) => fn());
 const kopuk = () => localStorage.getItem(KOPUK) === '1';
 
@@ -42,7 +42,8 @@ export async function testModu({ oturum, oturumYaz }) {
   const gir = (k, kisiler) => oturumYaz({ anahtar: `test|${k.e}`, ben: { e: k.e, a: k.a, y: k.y }, kisiler: kisiler.map(({ e, a, p }) => ({ e, a, p })) });
   await kilit('hazirla')(async () => {
     if (await kapi.dolu()) return;
-    const veri = sessionStorage.getItem(KAYNAK) === 'gercek' ? await gercekVeri() : await ornekVeri(kucukResim, ozet);
+    const kaynak = sessionStorage.getItem(KAYNAK);
+    const veri = kaynak === 'gercek' ? await gercekVeri() : kaynak === 'bos' ? { kisiler: KISILER, projeler: [], dosyalar: [] } : await ornekVeri(kucukResim, ozet, GELISTIRME);
     await kapi.doldur(veri);
     gir(veri.kisiler[0], veri.kisiler);
   });
