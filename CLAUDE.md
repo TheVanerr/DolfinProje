@@ -35,6 +35,8 @@
 - Bildirimin imzası ve şifresi `Kod.gs`'te elle yazılıdır (Apps Script'te P-256 ve AES yok); `test/bildirim.test.js` Node'un kriptosuyla doğrular. İşin sahibi addan bulunur: `sade_` ile `js/cekirdek.js` > `sade` aynı kalmalıdır. Kişinin adresi bildirim sunucusuna gönderilmez.
 - `VAPID` özelliği silinirse bütün cihazlar bildirimi yeniden açmak zorunda kalır.
 - Projeye eklenen her kayıt listesinin kayıtları `id` taşır; kapı onları bundan tanır ve kimliksiz kaydı, geçersiz ya da ileri tarihli damgayı temizler (`temizle_`).
+- Açık proje 2 saniyede bir kapıya bakar (`app.js` > `depo.yokla`). Bu bakış yalnız önbellekten yanıtlanır: `esitle`nin değişiklik yokken izlediği yola GitHub isteği, özellik okuması ya da kilit eklenmez (Google'ın günlük sınırı: 20.000 istek, 50.000 özellik okuması; aşılırsa kapı o gün durur). Özellik kapıdan yazılınca `ayarDegisti_` çağrılır.
+- Son commit'lerin değişiklikleri 5 dakika önbellektedir (`adimSakla_`): öteki cihaz projeyi `gelenler` ile tek yanıtta alır, adım akılda yoksa `liste` gelir. İkisi de aynı sonucu vermelidir.
 - Kapıya her istek `js/baglam.js` > `cagir` ile gider: oturumu düşeni ve erişimi kaldırılan cihazı o karşılar.
 - `Kod.gs` ES2019 ile sınırlıdır (`?.`, `??` yok). İç işlevlerin adı `_` ile biter: düzenleyicinin listesinde yalnız giriş noktaları ve `denetle` görünür. `kilitli_` iç içe çağrılmaz. `denetle` dosyadaki ilk işlev kalır: düzenleyici ilk işlevi seçili açar, kurulumda kullanıcı yalnız Çalıştır'a basar.
 - Drive izni `drive.file`'dır: kapı yalnız kendi oluşturduğu dosyaları görür. İzin genişletilirse `dosyaOku_` istenen dosyanın "Dolfin Proje" klasöründe olduğunu da denetlemelidir.

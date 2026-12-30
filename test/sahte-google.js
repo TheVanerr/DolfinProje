@@ -188,7 +188,7 @@ export function sahteKapi({ sahip = 'sahip@example.com', github = sahteGithub(),
   const onbellek = new Map();
   let kilitli = false;
   const itme = sahteItme();
-  const k = { github, drive, itme, tetikler: [], ozellikler, postalar: [], gunluk: [], postaBozuk: false, mesgul: false, sahip, eksikIzin: '' };
+  const k = { github, drive, itme, ozellikOkuma: 0, tetikler: [], ozellikler, postalar: [], gunluk: [], postaBozuk: false, mesgul: false, sahip, eksikIzin: '' };
   /** Kurulumda kutucuğu işaretlenmemiş izin: hizmet çağrılınca Google bu iletiyi verir (dili hesaba göre değişir, adres değişmez) */
   const izin = (ad, hizmet) => { if (k.eksikIzin === ad) throw new Error(`${hizmet} işlevini çağırma izniniz yok. Gerekli izinler: https://www.googleapis.com/auth/${ad}`); };
 
@@ -216,10 +216,10 @@ export function sahteKapi({ sahip = 'sahip@example.com', github = sahteGithub(),
       createTextOutput: (metin) => ({ metin, setMimeType() { return this; } })
     },
     PropertiesService: { getScriptProperties: () => ({
-      getProperty: (a) => ozellikler.get(a) ?? null,
+      getProperty: (a) => { k.ozellikOkuma += 1; return ozellikler.get(a) ?? null; },
       setProperty: (a, v) => { ozellikler.set(a, yazi(v, 9000, 'Özellik')); },
       deleteProperty: (a) => { ozellikler.delete(a); },
-      getProperties: () => Object.fromEntries(ozellikler)
+      getProperties: () => { k.ozellikOkuma += 1; return Object.fromEntries(ozellikler); }
     }) },
     CacheService: { getScriptCache: () => ({
       get: (a) => { const v = onbellek.get(a); return v && v.son > saat() ? v.deger : null; },

@@ -1,6 +1,6 @@
 /* Veritabanı: her kayıt önce bu cihaza yazılır, sonra kapıya gider.
-   Yazılar ve küçük resimler önce gönderilir; orijinal fotoğraflar arkadan, parça parça. Fotoğraf giderken yazılan
-   karar iki parçanın arasında gider. Orijinal fotoğraf başka cihaza yalnız açılınca iner. */
+   Yazılar ve küçük resimler önce gönderilir; orijinal fotoğraflar arkadan, parça parça. Fotoğraf giderken yazılar
+   beklemez, yanından gidip gelir. Orijinal fotoğraf başka cihaza yalnız açılınca iner. */
 
 import { alanYaz, birlestir, EKIP, metneCevir, saatAyarla, yeniEkip } from './cekirdek.js';
 import { base64, baytlar, gitKimligi, ozet } from './kapi.js';
@@ -12,6 +12,7 @@ const PARCA = 4 * 1024 * 1024; // 256 KB'nin katı olmalı (Drive kuralı)
 const PARCA_AZ = 256 * 1024;
 const SAKLANAN_BAYT = 500e6;
 const YENIDEN_MS = 60000;
+const SORUN_MS = 15000; // sorun varken kapıya bundan sık bakılmaz
 const ISTEK_MS = 90000;
 const PARCA_MS = 120000;
 const TANIT_MS = 6 * 3600e3;
@@ -24,7 +25,7 @@ const gecici = (mesaj) => Object.assign(new Error(mesaj), { kod: 'GECICI' });
     tanitGerek: kapıda bilinen bir sorun var, bilgi her eşitlemede yeniden istensin */
 export function depoKur({
   yerel, cagir = null, girisVar = () => true, yazabilir = () => true, tanit = () => {}, tanitGerek = () => false,
-  kilit = (fn) => fn(), gecikmeMs = 1200, saklanan = SAKLANAN_BAYT, parca = PARCA
+  kilit = (fn) => fn(), gecikmeMs = 300, saklanan = SAKLANAN_BAYT, parca = PARCA
 }) {
   const durum = { durum: cagir ? 'bosta' : 'yerel', kod: '', mesaj: '', bekleyen: 0, son: null };
   const durumDinleyen = new Set();
@@ -32,7 +33,10 @@ export function depoKur({
   let zamanlayici = null;
   let suren = null;
   let yeniden = false;
-  let acil = false; // kullanıcı yazdı: büyük fotoğrafın bitmesini beklemesin
+  let yaziSuren = null; // süren yazı turu; aynı anda tek tane olur
+  let yaziYeniden = false;
+  let fotoda = false; // süren eşitlemenin yazıları bitti, orijinaller gidiyor
+  let sonYazi = 0; // son bakışın bittiği an
   let sonTanitim = 0;
   let boy = parca;
 
@@ -60,7 +64,6 @@ export function depoKur({
   /* ── Yazma ── */
 
   async function yazildi(id) {
-    acil = true;
     veriBildir([id]);
     await bekleyenSay();
     planla();
@@ -167,9 +170,23 @@ export function depoKur({
     if (yazabilir()) for (const k of bizdeki.values()) if (!k.kirli && !(k.id in liste)) await yerel.degistir('projeler', k.id, (s) => ({ ...s, kirli: true, taban: null }));
   }
 
-  async function yazilar() {
+  /** Yazılar sürerken istenirse bitince bir tur daha döner */
+  function yazilar() {
+    if (yaziSuren) {
+      yaziYeniden = true;
+      return yaziSuren;
+    }
+    yaziSuren = (async () => {
+      do {
+        yaziYeniden = false;
+        await yaziTurlari();
+      } while (yaziYeniden);
+    })().finally(() => { yaziSuren = null; sonYazi = Date.now(); });
+    return yaziSuren;
+  }
+
+  async function yaziTurlari() {
     for (let tur = 0; tur < 50; tur += 1) {
-      acil = false;
       const kirli = yazabilir() ? (await yerel.hepsi('projeler')).filter((k) => k.kirli).slice(0, TOPLU) : [];
       const kucuk = yazabilir() ? (await bekleyenDosyalar('kucuk')).slice(0, TOPLU) : [];
       if (tur && !kirli.length && !kucuk.length) return;
@@ -180,7 +197,7 @@ export function depoKur({
         if (k) kucukler.push({ p, f: dosya.replace(/\.jpg$/, ''), v: base64(new Uint8Array(k.veri)) });
       }
       const ilk = tanitGerek() || Date.now() - sonTanitim > TANIT_MS;
-      const y = await cagir('esitle', { bas: await durumOku('bas'), ilk, degisen: kirli.map((k) => k.proje), kucukler }, ISTEK_MS);
+      const y = await cagir('esitle', { bas: await durumOku('bas'), fark: true, ilk, degisen: kirli.map((k) => k.proje), kucukler }, ISTEK_MS);
       saatAyarla(y.saat);
       if (ilk) { sonTanitim = Date.now(); tanit(y); }
       for (const [i, k] of kirli.entries()) {
@@ -189,9 +206,11 @@ export function depoKur({
         await gelenYaz(p, { giden: k.proje });
       }
       for (const b of kucuk) await yerel.degistir('dosyaBilgi', b.yol, (k) => ({ ...k, bekliyor: false }));
+      const gelenler = y.gelenler || [];
+      for (const p of gelenler) await gelenYaz(p);
       if (y.liste) await listeAl(y.liste);
-      await yerel.yaz('durum', { ad: 'bas', deger: y.bas }); // en son: yarıda kesilirse liste yeniden istenir
-      veriBildir(kirli.map((k) => k.id));
+      await yerel.yaz('durum', { ad: 'bas', deger: y.bas }); // en son: yarıda kesilirse değişenler yeniden istenir
+      veriBildir([...kirli, ...gelenler].map((k) => k.id));
       await bekleyenSay();
     }
     throw gecici('Kayıtların bir kısmı gönderildi, devamı birazdan.');
@@ -214,7 +233,6 @@ export function depoKur({
       let y = await basla();
       let yerinde = 0;
       while (!y.bitti) {
-        if (acil) await yazilar();
         const bas = y.alinan;
         try {
           y = await parcaIste('dosyaParca', { id: foto.id, bas, veri: base64(bayt.subarray(bas, bas + boy)) }, boy);
@@ -262,7 +280,11 @@ export function depoKur({
     }
   }
 
-  const tur = () => kilit(async () => { await yazilar(); await orijinaller(); });
+  const tur = () => kilit(async () => {
+    await yazilar();
+    fotoda = true;
+    try { await orijinaller(); } finally { fotoda = false; }
+  });
   /** Yazma yetkisi kaldırıldıysa yeni yetki öğrenilir: yazdıkları cihazda kalır, başkalarının yazdıkları gelmeyi sürdürür */
   async function turla() {
     try { await tur(); } catch (e) {
@@ -274,8 +296,9 @@ export function depoKur({
 
   function esitle() {
     if (!cagir) return Promise.resolve({ ...durum });
-    if (suren) {
-      yeniden = true; // süren tur bu değişikliği görmemiş olabilir
+    if (suren) { // süren tur bu değişikliği görmemiş olabilir
+      if (yaziSuren || fotoda) yazilar().catch(() => { yeniden = true; });
+      else yeniden = true;
       return suren;
     }
     clearTimeout(zamanlayici);
@@ -303,8 +326,15 @@ export function depoKur({
         if (!giris) planla(YENIDEN_MS);
       }
       return { ...durum };
-    })().finally(() => { suren = null; });
+    })().finally(() => { suren = null; sonYazi = Date.now(); });
     return suren;
+  }
+
+  /** Düzenli bakış: başkası yazdıysa alınır. Son bakış biteli ms geçmediyse ya da şu an bakılıyorsa bir şey yapmaz */
+  function yokla(ms) {
+    if (!cagir || !girisVar() || yaziSuren || (suren && !fotoda)) return;
+    const sorunlu = durum.durum === 'hata' || durum.durum === 'cevrimdisi';
+    if (Date.now() - sonYazi >= (sorunlu ? Math.max(ms, SORUN_MS) : ms)) esitle();
   }
 
   /** "Şimdi eşitle": kendi sorunu yüzünden ayrılan fotoğraflar da sıraya döner */
@@ -397,7 +427,7 @@ export function depoKur({
   }
 
   return {
-    projeler, proje, projeEkle, projeDegistir, ekip: () => proje(EKIP), ekipDegistir, fotoEkle, dosyalarEkle, kucuk, orijinal, orijinalVar, esitle, hatalariSifirla, bekleyenSay,
+    projeler, proje, projeEkle, projeDegistir, ekip: () => proje(EKIP), ekipDegistir, fotoEkle, dosyalarEkle, kucuk, orijinal, orijinalVar, esitle, yokla, hatalariSifirla, bekleyenSay,
     durum: () => ({ ...durum }),
     durumDinle: (fn) => durumDinleyen.add(fn),
     veriDinle: (fn) => veriDinleyen.add(fn)

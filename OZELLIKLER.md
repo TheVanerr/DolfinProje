@@ -19,7 +19,7 @@
 - Toplantıda yazılanlar ayrı başlıklarda toplanır: kararlar, konuşulanlar, yapılacaklar; projenin bütün kararları tek sekmededir
 - Aynı makine modelinin önceki projelerinde alınan kararlar "Bütün kararlar" sekmesinin altında durur
 - Önceki toplantılardan açık kalan işler yazma kutusunun altında durur
-- Birkaç kişi birlikte yazar, yazılanlar yaklaşık 15 saniyede öbür ekranlara gelir
+- Birkaç kişi birlikte yazar, yazılanlar birkaç saniyede öbür ekranlara gelir; fotoğraf yüklenirken de beklemez
 - Tutanak: Dolfin başlıklı; kararlar, işler, görüşülenler ve fotoğraflar. Yazdırılır, PDF olarak kaydedilir ya da düz yazı olarak paylaşılır (WhatsApp, e-posta)
 - Kayda sonradan da fotoğraf eklenir; silinen kayıt geri alınabilir
 - Toplantı ve proje yalnız ekrandaki cümle aynen yazılınca silinir, hemen ardından geri alınabilir

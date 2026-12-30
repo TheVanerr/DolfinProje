@@ -27,7 +27,10 @@ const goz = new IntersectionObserver((girisler) => {
 
 const alinamayan = new Map();
 /** Alınamayan küçük resimler her eşitlemenin sonunda yeniden istenir */
+let sonTamamlama = 0;
 export function resimleriTamamla() {
+  if (Date.now() - sonTamamlama < 15000) return; // eşitleme birkaç saniyede bir biter, eksik resim o kadar sık istenmez
+  sonTamamlama = Date.now();
   for (const [kutu, koy] of [...alinamayan]) {
     alinamayan.delete(kutu);
     if (kutu.isConnected) koy();

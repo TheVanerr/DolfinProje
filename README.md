@@ -10,7 +10,7 @@ Adres: **https://thevanerr.github.io/DolfinProje/**
 3. Konuşulanı yazıp Enter'a basın ya da **Sesle yaz** deyip konuşun; "kaydet" deyince kaydedilir. Türünü üstten seçin: **Not** (konuşulan), **Karar**, **İş** (sorumlusu ve termini olur, yapılınca işaretlenir). Fotoğraf eklenebilir ya da yapıştırılabilir.
 4. Bitince **Tutanak**: Dolfin başlıklı sayfa yazdırılır, PDF olarak kaydedilir ya da yazı olarak paylaşılır.
 
-Birkaç kişi aynı anda yazabilir; yazılanlar öbür ekranlara yaklaşık 15 saniyede gelir. Bütün projelerin açık işleri **Yapılacaklar** sayfasındadır.
+Birkaç kişi aynı anda yazabilir; yazılanlar öbür ekranlara birkaç saniyede gelir. Bütün projelerin açık işleri **Yapılacaklar** sayfasındadır.
 
 ## Onaylar
 

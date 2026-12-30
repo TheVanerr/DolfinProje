@@ -78,22 +78,36 @@ test('iki cihaz: proje, karar ve fotoğraf karşıya bayt bayt aynı geçer', as
   assert.equal(k.github.commitler().length, c);
 });
 
-test('yazılar fotoğraftan önce gider; fotoğraf giderken yazılan karar sonunu beklemez', async () => {
+test('yazılar fotoğraftan önce gider; fotoğraf giderken yazılan karar beklemez, başkasınınki de gelir', async () => {
   const k = kurulu();
   const a = cihaz(k);
   const p = ornek();
   await a.projeEkle(p);
   await yaz(a, p.id, 'önce');
   await fotoEkle(a, p.id, rastgele(PARCA * 4));
+  const b = cihaz(k);
   const gorulen = [];
   k.olay = async ({ islem, bas }) => {
     if (islem === 'dosyaBasla') gorulen.push(depodaki(k, p.id).join());
-    if (islem === 'dosyaParca' && bas === PARCA) await yaz(a, p.id, 'arada');
-    if (islem === 'dosyaParca' && bas === PARCA * 3) gorulen.push(depodaki(k, p.id).join());
+    if (islem === 'dosyaParca' && bas === PARCA) { // parça yoldayken
+      await yaz(a, p.id, 'arada');
+      a.esitle();
+      while (!depodaki(k, p.id).includes('arada')) await new Promise((r) => { setTimeout(r, 1); });
+      gorulen.push('arada gitti');
+      await b.esitle();
+      await yaz(b, p.id, 'başkası');
+      await b.esitle();
+      await new Promise((r) => { setTimeout(r, 5); });
+      a.yokla(0);
+      while (!(await metinler(a, p.id)).includes('başkası')) await new Promise((r) => { setTimeout(r, 1); });
+      gorulen.push('başkasınınki geldi');
+    }
   };
   assert.equal((await a.esitle()).durum, 'tamam');
-  assert.deepEqual(gorulen, ['önce', 'arada,önce']);
+  assert.deepEqual(gorulen, ['önce', 'arada gitti', 'başkasınınki geldi']);
   assert.equal(a.durum().bekleyen, 0);
+  assert.deepEqual(depodaki(k, p.id), ['arada', 'başkası', 'önce']);
+  assert.equal(k.drive.yollar().length, 1);
 });
 
 test('aynı projeye aynı anda yazılan kararların hepsi kalır', async () => {
@@ -124,6 +138,51 @@ test('eşitleme sürerken yazılan karar kaybolmaz ve gider', async () => {
   assert.equal(a.durum().bekleyen, 0);
 });
 
+test('başkasının yazdığı tek istekte gelir', async () => {
+  const k = kurulu();
+  const a = cihaz(k);
+  const b = cihaz(k);
+  const p = ornek();
+  await a.projeEkle(p);
+  await a.esitle();
+  await b.esitle();
+  const gelen = [];
+  b.veriDinle((idler) => gelen.push(...idler));
+  await yaz(b, p.id, 'gönderilmemiş');
+  await yaz(a, p.id, 'yeni');
+  await a.esitle();
+  const istekler = [];
+  k.olay = ({ islem }) => { istekler.push(islem); };
+  gelen.length = 0;
+  await b.esitle();
+  assert.deepEqual(istekler, ['esitle']);
+  assert.deepEqual(await metinler(b, p.id), ['gönderilmemiş', 'yeni']);
+  await a.esitle();
+  assert.deepEqual([await metinler(a, p.id), istekler], [['gönderilmemiş', 'yeni'], ['esitle', 'esitle']]);
+  assert.ok(gelen.includes(p.id));
+  assert.equal(a.durum().bekleyen + b.durum().bekleyen, 0);
+});
+
+test('düzenli bakış: süresi gelmeden, bakılırken ve sorun varken sık sık istek göndermez', async () => {
+  const k = kurulu();
+  const a = cihaz(k);
+  let istek = 0;
+  k.olay = () => { istek += 1; };
+  a.yokla(1000);
+  a.yokla(1000);
+  a.yokla(0);
+  assert.equal((await a.esitle()).durum, 'tamam');
+  assert.equal(istek, 2, 'elle istenen eşitleme süren bakışın arkasından bir tur daha döner');
+  a.yokla(1000);
+  assert.equal(istek, 2);
+  k.kopuk = true;
+  assert.equal((await a.esitle()).durum, 'cevrimdisi');
+  k.kopuk = false;
+  a.yokla(0);
+  await new Promise((r) => { setTimeout(r, 5); });
+  assert.equal(istek, 2, 'sorun varken 15 saniye beklenir');
+});
+
 test('eşitleme sürerken istenen eşitleme, süren bitince yapılır', async () => {
   const k = kurulu();
   const a = cihaz(k);
@@ -147,6 +206,7 @@ test('yalnız değişen proje iner; indirme yarıda kesilirse eksik kalan sonra 
   const p = ornek('3');
   await b.projeEkle(p);
   await b.esitle();
+  k.ilerlet(301e3); // kapı son değişiklikleri unuttu: liste karşılaştırılır
   const inen = [];
   k.olay = ({ islem, shalar }) => { if (islem === 'projeler') { inen.push(shalar.length); if (inen.length === 1) throw new TypeError('Failed to fetch'); } };
   assert.equal((await a.esitle()).durum, 'cevrimdisi');

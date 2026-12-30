@@ -63,7 +63,7 @@ export function testKapisi({ yerel, anahtar = () => '', kopuk = () => false, kil
   async function projeYaz(p, ben) {
     const k = await yerel.oku('projeler', p.id);
     const proje = damgala(kisitla(birlestir(p, k ? k.proje : {}), k && k.proje, ben), k && k.proje, ben.e);
-    await yerel.yaz('projeler', { id: p.id, proje, sha: await gitKimligi(metneCevir(proje)) });
+    await yerel.yaz('projeler', { id: p.id, proje, sha: await gitKimligi(metneCevir(proje)), adim: Number(await oku('bas', '0')) + 1 });
     return proje;
   }
   const ilerlet = async () => { const bas = String(Number(await oku('bas', '0')) + 1); await yaz('bas', bas); return bas; };
@@ -103,7 +103,7 @@ export function testKapisi({ yerel, anahtar = () => '', kopuk = () => false, kil
       if (!k || String(kod).replace(/\D/g, '') !== KOD) throw hata('KOD', `Kod yanlış. Test modunda kod ${KOD}.`);
       return { oturum: `test|${k.e}`, ben: { e: k.e, a: k.a, y: k.y }, kisiler: adlar(await oku('kisiler', [])) };
     },
-    async esitle({ bas, ilk, degisen = [], kucukler = [] }, ben) {
+    async esitle({ bas, fark, ilk, degisen = [], kucukler = [] }, ben) {
       if ((degisen.length || kucukler.length) && SIRA[ben.y] < 2) throw hata('YETKI', 'Yalnız görme yetkiniz var.');
       const cevap = ilk ? { ben: { e: ben.e, a: ben.a, y: ben.y }, kisiler: adlar(await oku('kisiler', [])), githubBitis: '' } : {};
       cevap.surum = 2;
@@ -112,7 +112,11 @@ export function testKapisi({ yerel, anahtar = () => '', kopuk = () => false, kil
       for (const p of degisen) cevap.projeler.push(await projeYaz(p, ben));
       for (const { p, f, v } of kucukler) await yerel.yaz('dosyalar', { yol: `kucuk/${p}/${f}`, veri: baytlar(v).buffer });
       cevap.bas = degisen.length ? await ilerlet() : onceki;
-      if (onceki !== bas) cevap.liste = Object.fromEntries((await yerel.hepsi('projeler')).map((k) => [k.id, k.sha]));
+      if (onceki !== bas) {
+        const hepsi = await yerel.hepsi('projeler');
+        if (fark && bas) cevap.gelenler = hepsi.filter((k) => k.adim > Number(bas) && !degisen.some((p) => p.id === k.id)).map((k) => k.proje);
+        else cevap.liste = Object.fromEntries(hepsi.map((k) => [k.id, k.sha]));
+      }
       cevap.saat = Date.now();
       return cevap;
     },

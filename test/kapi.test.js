@@ -156,6 +156,7 @@ test('IMZA silinince bütün oturumlar düşer; kişiler, GitHub anahtarı ve ka
   const p = ornek();
   esitle(k, ali, { degisen: [p] });
   k.ozellikler.delete('IMZA');
+  k.ilerlet(61e3); // elle değişen ayar bir dakika içinde geçer
   for (const o of [y, ali]) olmadi(esitle(k, o), 'OTURUM');
   assert.ok(esitle(k, k.gir('ali@example.com')).liste[p.id]);
 });
@@ -175,6 +176,7 @@ test('yetkiler: okur yazamaz, yazar yönetemez', () => {
   for (const islem of ['kisiler', 'kisiYaz', 'kisiSil', 'kapiDurumu', 'anahtarYaz']) olmadi(k.cagir(islem, { oturum: yazar }), 'YETKI');
   olmadi(k.cagir('kisiler'), 'OTURUM');
   k.ozellikler.set('KISILER', k.ozellikler.get('KISILER').replace('"okur"', '"kral"')); // elle yanlış yazılmış
+  k.ilerlet(61e3);
   olmadi(esitle(k, okur), 'YETKI');
 });
 
@@ -332,6 +334,7 @@ test('GitHub son kaydı henüz göstermiyorsa proje yeni sanılıp ezilmez', () 
   const p = ornek({ kararlar: [karar('k1', 'duran')] });
   esitle(k, y, { degisen: [p] });
   const yeni = { ...p, kararlar: [karar('k2', 'yeni')] };
+  k.ilerlet(301e3);
   k.github.geride = k.github.bas;
   olmadi(esitle(k, y, { degisen: [yeni] }), 'GECICI');
   olmadi(esitle(k, y), 'GECICI');
@@ -381,6 +384,58 @@ test('başkasının değişikliği: yalnız görülmeyen durum için liste gelir
   olmadi(k.cagir('projeler', { oturum: y, shalar: ['../../x'] }), 'GECERSIZ');
 });
 
+test('değişen proje öteki cihaza tek yanıtta gelir', () => {
+  const k = sahteKapi();
+  const y = k.kur();
+  const ali = kisiEkle(k, y, 'ali@example.com');
+  const p1 = ornek({ kararlar: [karar('k1', 'bir')] });
+  const p2 = ornek();
+  const bas1 = esitle(k, y, { degisen: [p1, p2] }).bas;
+  const n = k.github.istekler.length;
+  const iki = esitle(k, y, { bas: bas1, fark: true, degisen: [{ ...p1, kararlar: [karar('k2', 'iki')] }] });
+  assert.deepEqual([iki.liste, iki.gelenler], [undefined, undefined], 'kendi yazdığı geri gelmez');
+  assert.deepEqual(k.github.istekler.slice(n), ['post /git/trees', 'post /git/commits', 'patch /git/refs/heads/main'], 'aynı projeye yazarken GitHub\'dan okunmaz');
+  esitle(k, y, { bas: iki.bas, degisen: [{ ...p1, kararlar: [karar('k3', 'üç')] }] });
+  const m = k.github.istekler.length;
+  const gelen = esitle(k, ali, { bas: bas1, fark: true });
+  assert.deepEqual([gelen.liste, gelen.gelenler], [undefined, [k.github.proje(p1.id)]], 'iki adımın toplamı');
+  assert.equal(k.github.istekler.length, m, 'bakan cihaz GitHub\'a gitmez');
+  assert.equal(esitle(k, ali, { bas: gelen.bas, fark: true }).gelenler, undefined);
+  // Yazarken gelen: yazdığı projenin son hâli projeler'de, ötekininki gelenler'de
+  const yazan = esitle(k, ali, { bas: bas1, fark: true, degisen: [{ ...p2, firma: 'ornek-b', an: { firma: '2026-01-02T00:00:00.000Z' } }] });
+  assert.deepEqual([yazan.projeler.map((p) => p.id), yazan.gelenler.map((p) => p.id)], [[p2.id], [p1.id]]);
+  // Eski uygulama, ilk açılış ve akıldan düşen adım listeyi alır
+  for (const istek of [{ bas: bas1 }, { fark: true }, { bas: '0'.repeat(40), fark: true }]) assert.equal(Object.keys(esitle(k, ali, istek).liste).length, 2);
+  k.ilerlet(301e3);
+  assert.equal(Object.keys(esitle(k, ali, { bas: bas1, fark: true }).liste).length, 2);
+});
+
+test('akılda tutulamayacak kadar büyük proje yine yazılır, öteki cihaz listeden alır', () => {
+  const k = sahteKapi();
+  const y = k.kur();
+  const { bas } = esitle(k, y);
+  const p = ornek({ kararlar: [karar('k1', 'ş'.repeat(60000))] });
+  assert.ok(esitle(k, y, { bas, fark: true, degisen: [p] }).tamam);
+  assert.ok(esitle(k, y, { bas, fark: true }).liste[p.id]);
+  assert.equal(esitle(k, y, { degisen: [{ ...p, kararlar: [karar('k2', 'iki')] }] }).projeler[0].kararlar.length, 2);
+});
+
+test('depo elle değişmişken akıldaki commit\'in üstüne yazılmaz', () => {
+  const k = sahteKapi();
+  const y = k.kur();
+  const p = ornek({ kararlar: [karar('k1', 'bir')] });
+  const { bas } = esitle(k, y, { degisen: [p] });
+  k.github.disaridan(`projeler/${p.id}.json`, JSON.stringify({ ...k.github.proje(p.id), kararlar: [karar('k1', 'bir'), karar('k9', 'elle')] }));
+  esitle(k, y, { bas, fark: true, degisen: [{ ...p, kararlar: [karar('k2', 'iki')] }] });
+  assert.deepEqual(k.github.proje(p.id).kararlar.map((x) => x.metin).sort(), ['bir', 'elle', 'iki']);
+  assert.ok(esitle(k, y, { bas, fark: true }).liste, 'elle değişen adım bilinmez, liste gelir');
+  // Ağaç o sunucuya henüz ulaşmadıysa baştan okunur
+  let bir = true;
+  k.github.olay = (yontem, yol) => { if (bir && yol === '/git/trees') { bir = false; return { status: 404, headers: {}, body: Buffer.from('{"message":"Not Found"}') }; } return null; };
+  assert.ok(esitle(k, y, { degisen: [{ ...p, kararlar: [karar('k3', 'üç')] }] }).tamam);
+  assert.equal(k.github.proje(p.id).kararlar.length, 4);
+});
+
 test('depo o sırada elle değişirse yeniden birleştirilir, değişiklik ezilmez', () => {
   const k = sahteKapi();
   const y = k.kur();
@@ -394,13 +449,15 @@ test('depo o sırada elle değişirse yeniden birleştirilir, değişiklik ezilm
   olmadi(esitle(k, y, { degisen: [ornek()] }), 'GECICI');
 });
 
-test('düzenli yoklama GitHub\'a gitmez', () => {
+test('düzenli yoklama GitHub\'a gitmez, ayarları dakikada bir okur', () => {
   const k = sahteKapi();
   const y = k.kur();
   const { bas } = esitle(k, y, { degisen: [ornek()] });
   const n = k.github.istekler.length;
-  for (let i = 0; i < 5; i++) esitle(k, y, { bas });
+  const okuma = k.ozellikOkuma;
+  for (let i = 0; i < 40; i++) { k.ilerlet(3e3); esitle(k, y, { bas }); }
   assert.equal(k.github.istekler.length, n);
+  assert.ok(k.ozellikOkuma - okuma <= 3, `${k.ozellikOkuma - okuma} özellik okuması`);
   k.ilerlet(301e3);
   esitle(k, y, { bas });
   assert.equal(k.github.istekler.length, n + 1);
@@ -454,6 +511,7 @@ test('elle bozulmuş proje dosyası ötekileri durdurmaz', () => {
   p.kararlar = [karar('k1', 'cihazdaki')];
   // Elle eklenmiş kimliksiz kayıt öteki kayıtları düşürmez, cihazlara da gitmez
   k.github.disaridan(`projeler/${p.id}.json`, JSON.stringify({ ...p, id: 'baska', kararlar: [{ metin: 'kimliksiz' }, karar('k2', 'elle')] }));
+  k.ilerlet(301e3);
   const sha = gitSha(k.github.oku(`projeler/${p.id}.json`));
   assert.deepEqual(k.cagir('projeler', { oturum: y, shalar: [sha] }).projeler[0].kararlar.map((x) => x.metin), ['elle']);
   const s = esitle(k, y, { degisen: [p] }).projeler[0];

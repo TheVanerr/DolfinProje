@@ -55,6 +55,7 @@ export const cagir = iste && (async (...a) => {
 });
 
 const yerel = tarayiciYerel(AD);
+let sorunBakisi = 0;
 export const depo = depoKur({
   yerel, cagir, yazabilir,
   girisVar: () => !!oturum.anahtar,
@@ -63,7 +64,11 @@ export const depo = depoKur({
     oturumYaz({ ben: y.ben, kisiler: y.kisiler, githubBitis: y.githubBitis, drive: y.drive || '', surum: y.surum });
     if (yetki && yetki !== y.ben.y) location.reload(); // düğmeler yeni yetkiye göre çizilsin
   },
-  tanitGerek: () => !!oturum.drive, // sorun giderilince uyarı kendiliğinden kalksın
+  tanitGerek: () => { // Drive sorunu giderilince uyarı kendiliğinden kalksın; dakikada bir sorulur
+    if (!oturum.drive || Date.now() - sorunBakisi < 60000) return false;
+    sorunBakisi = Date.now();
+    return true;
+  },
   kilit: navigator.locks ? (fn) => navigator.locks.request(`${AD}-esitle`, fn) : undefined
 });
 

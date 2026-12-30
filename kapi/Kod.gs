@@ -12,7 +12,7 @@
    Yalnız bildirimler işin sorumlusunu, terminini ve yapıldı işaretini okur.
    Kurulum ve güncelleme: depodaki kapi/KURULUM.md */
 
-const SURUM = 3;
+const SURUM = 4;
 const DEPO = 'TheVanerr/DolfinProje-veri';
 const DAL = 'main';
 const KLASOR_ADI = 'Dolfin Proje';
@@ -23,6 +23,9 @@ const KOD_SN = 600;
 const KOD_SAATLIK = 5; // bir adrese saatte en çok bu kadar kod
 const YANLIS_EN = 10; // bir adres için 6 saatte en çok bu kadar yanlış kod
 const ALTI_SAAT = 21600; // önbelleğin izin verdiği en uzun süre
+const BAS_SN = 300; // son commit ve son değişiklikler bu kadar akılda kalır
+const ADIM_EN = 10; // cihaz bundan çok commit geride kaldıysa bütün listeye bakar
+const AYAR_SN = 60;
 const BITEN_SN = 1800; // önbellek 1000 kayıt tutar, taşarsa önce süresi az kalan (giriş kodu) düşer: biten yükleme uzun kalmasın
 const DOSYA_EN = 200 * 1024 * 1024;
 const PARCA_EN = 8 * 1024 * 1024;
@@ -117,8 +120,28 @@ function doPost(e) {
 
 /* ── Ayarlar ve kişiler ── */
 
-/** İlk çağrıda kendini kurar: imza anahtarı üretilir, kuran kişi yönetici olur */
+/** Cihazlar birkaç saniyede bir bakar, özellik okumanın ise günlük sınırı vardır: ayarlar bir dakika akılda kalır, kapının kendi
+    değişikliği hemen geçer (ayarDegisti_). GitHub anahtarı akılda tutulmaz, gerekince okunur */
 function ayar_() {
+  const o = CacheService.getScriptCache();
+  let a = JSON.parse(o.get('ayar') || 'null');
+  if (!a) {
+    a = ayarOku_();
+    o.put('ayar', JSON.stringify(a), AYAR_SN);
+  }
+  let github;
+  return {
+    imza: a.imza, kisiler: a.kisiler, githubBitis: a.githubBitis, klasorVar: a.klasorVar,
+    get github() {
+      if (github === undefined) github = PropertiesService.getScriptProperties().getProperty('GITHUB_ANAHTARI') || '';
+      return github;
+    }
+  };
+}
+const ayarDegisti_ = function () { CacheService.getScriptCache().remove('ayar'); };
+
+/** İlk çağrıda kendini kurar: imza anahtarı üretilir, kuran kişi yönetici olur */
+function ayarOku_() {
   const depo = PropertiesService.getScriptProperties();
   let a = depo.getProperties();
   if (!a.IMZA || !a.KISILER) {
@@ -131,7 +154,7 @@ function ayar_() {
     });
     a = depo.getProperties();
   }
-  return { imza: a.IMZA, kisiler: JSON.parse(a.KISILER), github: a.GITHUB_ANAHTARI || '', githubBitis: a.GITHUB_BITIS || '', klasorVar: !!a.KLASOR };
+  return { imza: a.IMZA, kisiler: JSON.parse(a.KISILER), githubBitis: a.GITHUB_BITIS || '', klasorVar: !!a.KLASOR };
 }
 
 function sahip_() {
@@ -195,6 +218,7 @@ function kisiDegistir_(adres, fn) {
     fn(l.filter(function (k) { return adresAnahtari_(k.e) === a; })[0], a === adresAnahtari_(sahip_()), l);
     if (l.length > 60) throw hata_('GECERSIZ', 'Kişi listesi doldu.'); // bir özellik en çok 9 KB
     depo.setProperty('KISILER', JSON.stringify(l));
+    ayarDegisti_();
     return l;
   });
   return kisiler_(null, null, { kisiler: liste });
@@ -337,20 +361,50 @@ const json_ = function (y) { return JSON.parse(y.getContentText('UTF-8')); };
 function basGetir_(ayar) {
   const y = gh_(ayar, [{ yol: '/branches/' + DAL }])[0];
   const bitis = baslik_(y, 'github-authentication-token-expiration');
-  if (bitis !== ayar.githubBitis) PropertiesService.getScriptProperties().setProperty('GITHUB_BITIS', bitis);
+  if (bitis !== ayar.githubBitis) {
+    PropertiesService.getScriptProperties().setProperty('GITHUB_BITIS', bitis);
+    ayarDegisti_();
+  }
   const d = json_(y);
   return { commit: d.commit.sha, agac: d.commit.commit.tree.sha };
 }
 
 /** Son commit 5 dakika akılda tutulur: düzenli yoklamalar GitHub'a gitmez. Depoya yazan yalnız kapıdır ve
     her yazışta bunu yeniler; okurken de kilit alınır ki eski değer yeninin üstüne yazılmasın */
-const basSakla_ = function (commit) { CacheService.getScriptCache().put('bas', commit, 300); };
+const basSakla_ = function (commit) { CacheService.getScriptCache().put('bas', commit, BAS_SN); };
 function basOku_(ayar) {
   return CacheService.getScriptCache().get('bas') || kilitli_(function () {
     const c = basGetir_(ayar).commit;
     basSakla_(c);
     return c;
   });
+}
+
+/** Commit'in neyi değiştirdiği de akılda kalır: öteki cihaz değişen projeyi ilk bakışında alır (adimlar_), aynı projeye arka arkaya
+    yazılırken GitHub'dan yeniden okunmaz (basBilinen_). Akılda yoksa ikisi de GitHub'a gider, sonuç aynıdır */
+function adimSakla_(commit, agac, onceki, projeler) {
+  try {
+    CacheService.getScriptCache().put('adim:' + commit, JSON.stringify({ onceki: onceki, agac: agac, projeler: projeler }), BAS_SN);
+  } catch (x) { console.log('Adım akılda tutulmadı: ' + x.message); } // 100 KB'yi aşan adım
+}
+function basBilinen_() {
+  const o = CacheService.getScriptCache();
+  const commit = o.get('bas');
+  const a = commit && JSON.parse(o.get('adim:' + commit) || 'null');
+  return a && { commit: commit, agac: a.agac, projeler: a.projeler };
+}
+/** ilk commit'inden son'a kadar değişen projelerin son hâli; aradaki bir adım akılda değilse null */
+function adimlar_(ilk, son) {
+  const o = CacheService.getScriptCache();
+  const p = {};
+  let c = son;
+  for (let n = 0; c !== ilk; n++) {
+    const a = ilk && n < ADIM_EN ? JSON.parse(o.get('adim:' + c) || 'null') : null;
+    if (!a) return null;
+    a.projeler.forEach(function (x) { if (!varMi_(p, x.id)) p[x.id] = x; }); // sondan başa: ilk görülen en yenisidir
+    c = a.onceki;
+  }
+  return Object.keys(p).map(function (k) { return p[k]; });
 }
 
 /** Proje kimliği → dosya kimliği */
@@ -365,8 +419,9 @@ function liste_(ayar, commit) {
 
 /* ── Eşitleme ── */
 
-/** İstek { bas, ilk, degisen: [proje…], kucukler: [{ p: proje, f: foto, v: base64 }] }
-    Yanıt { bas, saat, projeler: değişenlerin birleşmiş hâli, liste: başka değişiklik varsa bütün projelerin kimlikleri } */
+/** İstek { bas, fark, ilk, degisen: [proje…], kucukler: [{ p: proje, f: foto, v: base64 }] }
+    Yanıt { bas, saat, projeler: değişenlerin birleşmiş hâli }. Başkasının değişikliği varsa: istekte fark varsa ve değişiklik akıldaysa
+    gelenler: [proje…], yoksa liste: bütün projelerin kimlikleri (fark göndermeyen eski uygulama yalnız listeyi bilir) */
 function esitle_(istek, ben, ayar) {
   const degisen = dizi_(istek.degisen, 20);
   const kucukler = dizi_(istek.kucukler, 20);
@@ -392,7 +447,12 @@ function esitle_(istek, ben, ayar) {
   } else {
     cevap.bas = onceki = basOku_(ayar);
   }
-  if (onceki !== istek.bas) cevap.liste = liste_(ayar, cevap.bas);
+  if (onceki !== istek.bas) {
+    const gelenler = istek.fark ? adimlar_(istek.bas, onceki) : null;
+    // Bu istekte yazılanın son hâli projeler'dedir
+    if (gelenler) cevap.gelenler = gelenler.filter(function (p) { return !degisen.some(function (d) { return d.id === p.id; }); });
+    else cevap.liste = liste_(ayar, cevap.bas);
+  }
   cevap.saat = Date.now(); // en son: cihaz saatini buna göre düzeltir, kapıda geçen süre fark sayılmasın
   return cevap;
 }
@@ -413,13 +473,20 @@ function yaz_(ayar, ben, gelenler, kucukler) {
   return kilitli_(function () {
     for (let deneme = 0; deneme < 3; deneme++) {
       if (deneme) Utilities.sleep(700);
-      const bas = basGetir_(ayar);
-      const eskiler = dosyalar_(ayar, degisen.map(function (p) { return [yol_(p), bas.commit]; }));
+      // Akıldaki son commit eskiyse (depo elle değişti) GitHub dalı ilerletmez, ikinci denemede baştan okunur
+      const bilinen = deneme ? null : basBilinen_();
+      const bas = bilinen || basGetir_(ayar);
+      const izin = bilinen ? [404, 422] : [];
+      const eskiler = {};
+      if (bilinen) bilinen.projeler.forEach(function (p) { eskiler[p.id] = metneCevir_(p); });
+      const okunacak = degisen.filter(function (p) { return !varMi_(eskiler, p.id); });
+      dosyalar_(ayar, okunacak.map(function (p) { return [yol_(p), bas.commit]; })).forEach(function (metin, i) { eskiler[okunacak[i].id] = metin; });
       const agac = resimler.slice();
       const ozet = [];
+      const yazilan = [];
       let isler = [];
-      const projeler = degisen.map(function (p, i) {
-        const eskiMetin = eskiler[i];
+      const projeler = degisen.map(function (p) {
+        const eskiMetin = eskiler[p.id];
         const eski = eskiMetin ? projeCoz_(eskiMetin) || sonOkunan_(ayar, yol_(p)) : null;
         const yeni = damgala_(yetkiKisitla_(birlestir_(p, eski || {}), eski, ben), eski, ben.e);
         yeni.id = p.id;
@@ -427,23 +494,29 @@ function yaz_(ayar, ben, gelenler, kucukler) {
         if (metin !== eskiMetin) {
           agac.push({ path: yol_(p), mode: '100644', type: 'blob', content: metin });
           ozet.push(ozet_(yeni, eski));
+          yazilan.push(yeni);
           isler = isler.concat(isFarki_(yeni, eski, ben.e), onayFarki_(yeni, eski, ben.e));
         }
         return yeni;
       });
       const ayni = { bas: bas.commit, onceki: bas.commit, projeler: projeler };
-      const yeniAgac = agac.length ? json_(gh_(ayar, [{ yontem: 'post', yol: '/git/trees', govde: { base_tree: bas.agac, tree: agac } }])[0]).sha : bas.agac;
+      const agacYaniti = agac.length ? gh_(ayar, [{ yontem: 'post', yol: '/git/trees', govde: { base_tree: bas.agac, tree: agac }, izin: izin }])[0] : null;
+      if (agac.length && !agacYaniti) continue;
+      const yeniAgac = agacYaniti ? json_(agacYaniti).sha : bas.agac;
       if (yeniAgac === bas.agac) {
-        basSakla_(bas.commit);
+        if (!bilinen) basSakla_(bas.commit); // akıldakinin süresi uzamasın: elle yapılan değişiklik görülmez olurdu
         return ayni;
       }
-      const commit = json_(gh_(ayar, [{
-        yontem: 'post', yol: '/git/commits',
+      const commitYaniti = gh_(ayar, [{
+        yontem: 'post', yol: '/git/commits', izin: izin,
         govde: { message: ozet.join('; ').slice(0, 200) || 'Küçük resimler', tree: yeniAgac, parents: [bas.commit], author: { name: ben.a, email: ben.e } }
-      }])[0]).sha;
+      }])[0];
+      if (!commitYaniti) continue;
+      const commit = json_(commitYaniti).sha;
       // force yok: depo elle değiştirildiyse GitHub reddeder, baştan birleştirilir
       const tamam = gh_(ayar, [{ yontem: 'patch', yol: '/git/refs/heads/' + DAL, govde: { sha: commit, force: false }, izin: [409, 422] }])[0];
       if (tamam) {
+        adimSakla_(commit, yeniAgac, bas.commit, yazilan);
         basSakla_(commit);
         sirayaEkle_(isler);
         return { bas: commit, onceki: bas.commit, projeler: projeler };
@@ -731,6 +804,7 @@ function kokKlasor_() {
   }
   const yeni = klasorAc_(KLASOR_ADI, null, { tur: 'kok' });
   depo.setProperty('KLASOR', yeni);
+  ayarDegisti_();
   return yeni;
 }
 

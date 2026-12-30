@@ -60,6 +60,21 @@ test('aynı işler iki kapıda aynı projeyi verir', async () => {
   assert.equal(t.kararlar.find((k) => k.id === 'k1').yapan, YAZAR);
 });
 
+test('başkasının değişikliği iki kapıda aynı biçimde gelir', async () => {
+  const sonuc = async (kisi) => {
+    const proje = (id) => ({ id, seriNo: '1', firma: 'ornek-a', model: 'm', olusturma: an, kararlar: [], fotograflar: [] });
+    const ad = (y) => [y.liste ? Object.keys(y.liste).sort() : null, y.gelenler ? y.gelenler.map((p) => p.id).sort() : null];
+    const a = kisi(YONETICI);
+    const b = kisi(YAZAR);
+    const { bas } = await a('esitle', { bas: null, fark: true, degisen: [proje('proje-1')] });
+    const iki = await a('esitle', { bas, fark: true, degisen: [proje('proje-2')] });
+    return [iki, await b('esitle', { bas, fark: true }), await b('esitle', { bas }), await b('esitle', { bas: null, fark: true }), await b('esitle', { bas: iki.bas, fark: true }), await b('esitle', { bas, fark: true, degisen: [proje('proje-2')] })].map(ad);
+  };
+  const t = await sonuc(await testli());
+  assert.deepEqual(t, await sonuc(await gercek()));
+  assert.deepEqual(t.slice(0, 3), [[null, null], [null, ['proje-2']], [['proje-1', 'proje-2'], null]]);
+});
+
 test('yetkiler iki kapıda aynı', async () => {
   const sonuc = async (kisi) => {
     const kod = (e, ...a) => kisi(e)(...a).then(() => 'tamam', (x) => x.kod);

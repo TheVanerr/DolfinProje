@@ -19,9 +19,12 @@ import { tutanakSayfasi } from './tutanak.js';
 import { yardimSayfasi } from './yardim.js';
 import { simgeSayisi } from './yukle.js';
 
-/* Toplantıda birkaç kişi birlikte yazar: proje açıkken sık, öteki sayfalarda seyrek bakılır */
-const ARALIK_MS = 15000;
-const SEYREK = 3;
+/* Toplantıda birkaç kişi birlikte yazar: proje açıkken 2 saniyede bir, öteki sayfalarda daha seyrek bakılır.
+   Ekran açık unutulduysa (yarım saat ne dokunulmuş ne bir şey gelmişse) ikisi de yavaşlar */
+const BAK_MS = 2000;
+const SEYREK = 4;
+const UNUTULDU_MS = 30 * 60000;
+const YAVAS = 8;
 const SURUM_MS = 5 * 60000;
 const $ = (id) => document.getElementById(id);
 
@@ -202,6 +205,7 @@ const tazele = guvenli(async (idler) => {
 
 /* ── Durum göstergesi ── */
 
+let durumIzi = '';
 function durumCiz(s) {
   $('kisiler').hidden = !yonetici();
   const d = $('durum');
@@ -217,15 +221,19 @@ function durumCiz(s) {
     giris: ['hata', 'Giriş gerekli'],
     hata: s.kod === 'GECICI' || s.kod === 'KAPI' ? ['uyari', `Bekliyor${bekleyen}`] : ['hata', `Gönderilemedi${bekleyen}`]
   }[s.durum];
-  d.className = `durum ${sinif}`;
-  d.replaceChildren(h('span', { class: 'durum-yazi' }, yazi), oturum.ben ? avatar(benimAdim()) : '');
+  const iz = JSON.stringify([sinif, yazi, oturum.ben ? benimAdim() : null]);
+  if (iz !== durumIzi) { // her bakışta yeniden çizilse o anda basılan düğme çalışmazdı
+    durumIzi = iz;
+    d.className = `durum ${sinif}`;
+    d.replaceChildren(h('span', { class: 'durum-yazi' }, yazi), oturum.ben ? avatar(benimAdim()) : '');
+  }
   d.title = s.mesaj || (s.son ? `Son eşitleme: ${tarihSaat(s.son)}` : 'Hesap ve eşitleme');
   if (s.durum === 'esitleniyor') return; // şerit sonucu bekler, yanıp sönmez
   const uyari = s.durum === 'yerel' ? { yazi: 'Ortak kayıt henüz kurulmadı: kayıtlar yalnız bu cihazda.', dugme: 'Nasıl kurulur?', tikla: () => open(KURULUM, '_blank', 'noopener') }
     : s.durum === 'giris' && oturum.ben ? { yazi: 'Oturum kapanmış: kayıtlar bu cihazda bekliyor.', dugme: 'Giriş yap', tikla: girisPenceresi }
       : oturum.ben ? kapiUyarisi(s) : null;
   $('serit').hidden = !uyari;
-  if (uyari) $('serit').replaceChildren(h('span', {}, uyari.yazi), uyari.dugme ? h('button', { type: 'button', class: 'btn', onclick: uyari.tikla }, uyari.dugme) : '');
+  if (uyari && $('serit').textContent !== uyari.yazi + (uyari.dugme || '')) $('serit').replaceChildren(h('span', {}, uyari.yazi), uyari.dugme ? h('button', { type: 'button', class: 'btn', onclick: uyari.tikla }, uyari.dugme) : '');
   if (s.durum === 'tamam') resimleriTamamla();
 }
 
@@ -241,8 +249,13 @@ $('kisiler').addEventListener('click', kisilerPenceresi);
 addEventListener('hashchange', guvenli(yonlendir));
 addEventListener('online', () => depo.esitle());
 document.addEventListener('visibilitychange', () => depo.esitle()); // gizlenirken gönder, dönünce al
-let tur = 0;
-setInterval(() => { tur += 1; if (!document.hidden && (document.body.dataset.sayfa === 'proje' || tur % SEYREK === 0)) depo.esitle(); }, ARALIK_MS);
+let sonHareket = Date.now();
+const hareket = () => { sonHareket = Date.now(); };
+for (const olay of ['pointerdown', 'keydown', 'visibilitychange']) addEventListener(olay, hareket, { capture: true, passive: true });
+depo.veriDinle(hareket);
+setInterval(() => {
+  if (!document.hidden) depo.yokla(BAK_MS * (document.body.dataset.sayfa === 'proje' ? 1 : SEYREK) * (Date.now() - sonHareket > UNUTULDU_MS ? YAVAS : 1));
+}, 500);
 
 const dosyaVar = (t) => t && [...t.types].includes('Files');
 addEventListener('dragover', (e) => {
