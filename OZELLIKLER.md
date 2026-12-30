@@ -25,6 +25,15 @@
 - Toplantı ve proje yalnız ekrandaki cümle aynen yazılınca silinir, hemen ardından geri alınabilir
 - Kimin yazdığı, kimin düzelttiği, kimin tamamladığı görünür
 
+**Onaylar**
+- Üç şey üretimden önce onaylanır: makine kimlik etiketi, makine panel etiketi, makine boyutları ve taşınma şekli (tır, konteyner, lowbed…)
+- Etiketin tasarımı PDF ya da resim olarak yüklenir, aslı fotoğraf gibi hiç değişmeden saklanır. Boyutlar yazılır, makine insanla yan yana ölçekli çizilir
+- Onaylayacaklar ekipten seçilir; seçilen herkes onaylayınca "Üretime hazır" olur, kimin ne zaman onayladığı yazar
+- Düzeltme isteyen nedenini yazar; düzeltilen tasarım yeni sürümdür, onayı baştan başlar, eskisi saklanır
+- Onay o sürümün içeriğine verilir: dosya ya da ölçü değişirse eski onay geçmez, kimse başkasının yerine onaylayamaz
+- Bütün projelerin onayları tek sayfada; "Sizden" ve "Hazır" süzgeçleri, üst çubukta bekleyen sayısı
+- Onayı istenen kişiye ve sonuçlanınca gönderene bildirim gelir
+
 **Yapılacaklar**
 - Süren bütün projelerin açık işleri tek sayfada, üç sütunda: gecikmiş, bu hafta, daha sonra
 - Terminli her işte geri sayım: kalan gün, saat, dakika; iki günden az kalınca sarı, geçince turuncu ve "gecikti"
@@ -47,7 +56,7 @@
 
 **Erişim**
 - Giriş yalnız tanımlı Gmail adresine gelen kodla; uygulamada anahtar ve parola yok
-- Üç yetki: yalnız görür, yazar, yönetici
+- Üç yetki: yalnız görür, yazar, yönetici. Yazar toplantı yazar ve onaylar; projeyi yalnız yönetici siler
 - Çıkarılan kişi giremez, cihazındaki kayıtlar silinir, yazdıkları durur
 - Yönetici birkaç Gmail adresini bir kerede yapıştırıp ekler
 
@@ -62,6 +71,7 @@
 **Geliştirme**
 - Kapı tek komutla kurulur ve güncellenir; size yalnız Google'ın izin ekranları kalır
 - Test modu (`?test`): örnek veriyle ya da gerçek kayıtların kopyasıyla, gerçeğe dokunmadan
+- Yayınlamadan gerçek verilerle deneme (`dene-gercek.cmd`): kayıtların bilgisayardaki kopyasıyla açılır, yazılanlar yalnız o tarayıcıda kalır
 - Yeni sürüm yayınlanınca açık ekranlar haber verir
 - "Sorun bildir" sürümü, cihazı ve son hataları kopyalar; proje adı ve adres içermez
 
@@ -74,6 +84,6 @@
 | 1 | Haftalık e-posta | Bildirimi açmayanlara da pazartesi sabahı açık ve geciken işleri |
 | 2 | Kaydın geçmişi | Kim, ne zaman, neyi değiştirdi (bilgi Git'te birikiyor, yalnız ekranı eksik) |
 | 3 | Fotoğrafa açıklama ve ok/daire çizme | Orijinal bozulmaz, çizim ayrı saklanır |
-| 4 | Dosya ekleme | PDF, DXF, video |
+| 4 | Dosya ekleme | Toplantıya PDF, DXF, video (onaylara PDF eklenebiliyor) |
 | 5 | Çöp kutusu | Silinenleri görme, geri alma, kalıcı silme |
 | 6 | Seri no ile bağlantı ve karekod | DOCX makine sayfasından ya da makinenin etiketinden projeye geçiş |

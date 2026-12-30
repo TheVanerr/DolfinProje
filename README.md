@@ -12,9 +12,22 @@ Adres: **https://thevanerr.github.io/DolfinProje/**
 
 Birkaç kişi aynı anda yazabilir; yazılanlar öbür ekranlara yaklaşık 15 saniyede gelir. Bütün projelerin açık işleri **Yapılacaklar** sayfasındadır.
 
+## Onaylar
+
+Makine kimlik etiketi, makine panel etiketi, makine boyutları ve taşınma şekli üretimden önce onaylanır.
+
+1. Proje penceresinde **Onaylar** sekmesini açın, birini seçin.
+2. Tasarımı PDF ya da resim olarak yükleyin (boyutları ve taşınma şeklini ise yazın), onaylayacak kişileri seçip **Onaya gönder** deyin.
+3. Seçilenler **Onayla** ya da **Düzeltme iste** der. Düzeltilen tasarım yeni sürümdür, onayı baştan başlar.
+4. Seçilen herkes onaylayınca **Üretime hazır** olur. Üretime verilecekler: **Onaylar** sayfası → **Hazır**.
+
+Onaylayacak kişinin Gmail adresi **Toplantı ekibi**'nde yazılı olmalıdır.
+
+## Kişiler ve bildirim
+
 **Toplantı ekibi** (sağ üstteki durum düğmesi): katılan ve sorumlu seçilirken görünen adlar. Yönetici adın altına Gmail adresini yazınca o kişi giriş izni alır; yetki **Kişiler**'den değiştirilir.
 
-**Bildirim:** Yapılacaklar sayfasındaki **Bildirimleri aç** ile her cihazda bir kez açılır (iPhone'da önce ana ekrana eklenir). İş verilince ve termin yaklaşınca, yalnız mesai saatlerinde gelir. Mesai saatlerini yönetici, durum düğmesi → **Bildirimler**'den değiştirir. Kişinin hangi işlerin sorumlusu olduğu **Toplantı ekibi**'nde adının altındaki Gmail adresinden bilinir.
+**Bildirim:** Yapılacaklar sayfasındaki **Bildirimleri aç** ile her cihazda bir kez açılır (iPhone'da önce ana ekrana eklenir). İş verilince, onay istenince ve termin yaklaşınca, yalnız mesai saatlerinde gelir. Mesai saatlerini yönetici, durum düğmesi → **Bildirimler**'den değiştirir. Kişinin hangi işlerin sorumlusu olduğu **Toplantı ekibi**'nde adının altındaki Gmail adresinden bilinir.
 
 **Sesle yazma** en iyi Chrome'da çalışır ve internet ister. Uygulama sesi kaydetmez; tarayıcı, yazıya çevirmek için sesi kendi hizmetine (Google, Microsoft ya da Apple) gönderir. iPhone'da ana ekrandaki uygulamada açılmazsa klavyedeki mikrofon kullanılır.
 
@@ -24,7 +37,7 @@ Bütün özellikler ve sıradakiler: [OZELLIKLER.md](OZELLIKLER.md)
 
 ```
 Uygulama (GitHub Pages)  →  Kapı (Google Apps Script)  →  Git    gizli DolfinProje-veri deposu: toplantılar, küçük resimler
-                                                       →  Drive  "Dolfin Proje" klasörü: orijinal fotoğraflar
+                                                       →  Drive  "Dolfin Proje" klasörü: orijinal fotoğraflar, onaya gönderilen tasarımlar
 ```
 
 - **Giriş:** Gmail adresinizi yazarsınız, gelen 6 haneli kodu girersiniz. Yalnız yöneticinin eklediği adresler girebilir.
@@ -35,8 +48,8 @@ Uygulama (GitHub Pages)  →  Kapı (Google Apps Script)  →  Git    gizli Dolf
 | Yetki | Yapabildiği |
 |---|---|
 | Yalnız görür | Projeleri, toplantıları, fotoğrafları görür ve indirir |
-| Yazar | Proje açar, toplantı yazar, fotoğraf ekler, düzeltir, siler |
-| Yönetici | Ayrıca kişileri (üstteki **Kişiler**) ve kapı ayarlarını yönetir |
+| Yazar | Proje açar, toplantı yazar, fotoğraf ekler, düzeltir, siler; onaya gönderir ve onaylar. Projeyi silemez |
+| Yönetici | Ayrıca proje siler, kişileri (üstteki **Kişiler**) ve kapı ayarlarını yönetir |
 
 Kapının ilk kurulumu: [kapi/KURULUM.md](kapi/KURULUM.md). Kurulana kadar uygulama açılır ama kayıtlar yalnız o cihazda durur; kurulunca hepsi gönderilir.
 
@@ -56,6 +69,7 @@ Derleme ve paket yoktur, Node.js yeter. Cursor'da **Terminal → Run Task** (Ctr
 | İş | Komut |
 |---|---|
 | Yayınlamadan dene: örnek veri, gizli pencere, kapatınca denenenler silinir | `dene.cmd` dosyasına çift tıklayın |
+| Yayınlamadan gerçek verilerle dene: `DolfinProje-veri` kopyasından okur, oraya hiçbir şey yazmaz; yazılanlar o tarayıcıda kalır | `dene-gercek.cmd` dosyasına çift tıklayın |
 | Aç; kaydettikçe sayfa yenilenir | `node araclar/sunucu.js` |
 | Denetle (testler ve bütün ekranlar, görüntüler `ekran/` klasöründe) | `node araclar/yayinla.js --denetle` |
 | Yayınla | `node araclar/yayinla.js "ne değişti"` |

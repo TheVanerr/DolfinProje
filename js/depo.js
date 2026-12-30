@@ -92,12 +92,16 @@ export function depoKur({
     await yerel.yaz('dosyaBilgi', { yol, boyut: veri.byteLength, bekliyor, zaman: Date.now() });
   };
 
-  /** Baytlar olduğu gibi saklanır, hiçbir işlemden geçmez. Önce dosya, sonra kayıt: kayıt hep dosyasıyla gelir */
-  async function fotoEkle(pid, foto, veri, kucuk) {
-    await dosyaYaz(orijinalYolu(pid, foto), veri, true);
-    if (kucuk) await dosyaYaz(kucukYolu(pid, foto), kucuk, true);
-    await projeDegistir(pid, (p) => p.fotograflar.push(foto));
+  /** Baytlar olduğu gibi saklanır, hiçbir işlemden geçmez. Önce dosyalar, sonra kayıt: kayıt hep dosyasıyla gelir.
+      dosyalar: [{ foto, veri, kucuk }] · fn: projede aynı anda yapılacak başka değişiklik */
+  async function dosyalarEkle(pid, dosyalar, fn = () => {}) {
+    for (const { foto, veri, kucuk } of dosyalar) {
+      await dosyaYaz(orijinalYolu(pid, foto), veri, true);
+      if (kucuk) await dosyaYaz(kucukYolu(pid, foto), kucuk, true);
+    }
+    await projeDegistir(pid, (p) => { p.fotograflar.push(...dosyalar.map((d) => d.foto)); fn(p); });
   }
+  const fotoEkle = (pid, foto, veri, kucuk) => dosyalarEkle(pid, [{ foto, veri, kucuk }]);
 
   /* ── Bekleyenler ── */
 
@@ -126,7 +130,7 @@ export function depoKur({
   const durumOku = async (ad) => ((await yerel.oku('durum', ad)) || {}).deger || null;
 
   /** Gönderilen her kayıt yanıtta var mı */
-  const eksiksiz = (yanit, giden) => ['kararlar', 'fotograflar', 'toplantilar'].every((liste) => {
+  const eksiksiz = (yanit, giden) => ['kararlar', 'fotograflar', 'toplantilar', 'onaylar'].every((liste) => {
     const gelenler = new Set((yanit[liste] || []).map((r) => r.id));
     return (giden[liste] || []).every((r) => gelenler.has(r.id));
   });
@@ -290,7 +294,7 @@ export function depoKur({
         await bekleyenSay();
         const ayrilan = (await yerel.hepsi('dosyaBilgi')).filter((b) => b.hata);
         bildir(ayrilan.length
-          ? { durum: 'hata', kod: 'DOSYA', mesaj: `${ayrilan.length} fotoğraf gönderilemedi: ${ayrilan[0].hata}`, son: Date.now() }
+          ? { durum: 'hata', kod: 'DOSYA', mesaj: `${ayrilan.length} dosya gönderilemedi: ${ayrilan[0].hata}`, son: Date.now() }
           : { durum: 'tamam', son: Date.now() });
       } catch (e) {
         await bekleyenSay();
@@ -375,11 +379,13 @@ export function depoKur({
       }
     };
     await Promise.all([isci(), isci(), isci()]);
-    if ((await ozet(bayt)) !== foto.sha256) throw new Error('Fotoğraf eksik indi, yeniden deneyin.');
+    if ((await ozet(bayt)) !== foto.sha256) throw new Error('Dosya eksik indi, yeniden deneyin.');
     return sakla(yol, bayt.buffer);
   }
 
   /** Orijinalin baytları. @returns ArrayBuffer; eklendiği cihazdan henüz gönderilmediyse null */
+  /** Dosyanın aslı açılabilir mi: ya bu cihazda ya Drive'da */
+  const orijinalVar = async (pid, foto) => !!foto.drive || !!(await yerel.oku('dosyaBilgi', orijinalYolu(pid, foto)));
   async function orijinal(pid, foto, ilerleme = () => {}) {
     const yol = orijinalYolu(pid, foto);
     const k = await yerel.oku('dosyalar', yol);
@@ -391,7 +397,7 @@ export function depoKur({
   }
 
   return {
-    projeler, proje, projeEkle, projeDegistir, ekip: () => proje(EKIP), ekipDegistir, fotoEkle, kucuk, orijinal, esitle, hatalariSifirla, bekleyenSay,
+    projeler, proje, projeEkle, projeDegistir, ekip: () => proje(EKIP), ekipDegistir, fotoEkle, dosyalarEkle, kucuk, orijinal, orijinalVar, esitle, hatalariSifirla, bekleyenSay,
     durum: () => ({ ...durum }),
     durumDinle: (fn) => durumDinleyen.add(fn),
     veriDinle: (fn) => veriDinleyen.add(fn)

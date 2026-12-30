@@ -1,11 +1,16 @@
 /* Proje verisinin kuralları: kimlik, birleştirme, arama. Tarayıcıya bağlı değildir, testler aynı kodu çalıştırır.
 
-   Proje = { id, seriNo, firma, model, kapak, bitti (tamamlandığı an), olusturma, silindi, kararlar: [], fotograflar: [], toplantilar: [] }
+   Proje = { id, seriNo, firma, model, kapak, bitti (tamamlandığı an), olusturma, silindi, kararlar: [], fotograflar: [], toplantilar: [], onaylar: [] }
    Karar = { id, tur, tarih (toplantı günü, yyyy-aa-gg), metin, sorumlu, termin, yapildi (an), yapan, olusturma, silindi }
            Toplantıda yazılan her satır budur. tur: 'not' (konuşulan), 'karar', 'is' (yapılacak); sorumlu, termin ve yapildi yalnız işte olur
    Toplantı = { id (günün kendisi), saat ("14:30"), katilanlar ("Ali, Veli"), olusturma }; katılan ya da saat yazılınca oluşur. Kimlik gün olduğu için
            iki cihaz aynı toplantıyı ayrı ayrı açarsa tek kayıtta birleşir
    Foto  = { id, ad, uzanti, tip, boyut, en, boy, kucuk, kararId, olusturma, silindi, drive, sha256 (Drive'a ulaşınca) }
+           Onaya gönderilen dosya da buradadır: surum (hangi sürümün dosyası) ve ozet (seçildiği andaki SHA-256) alanları olur
+   Onay  = { id: 'kimlik' | 'panel' | 'tasima', olusturma, surumler: [] }; bir projede her türden tek kayıt vardır
+   Sürüm = { id, onaylayanlar ("u1, u2": ekip üyelerinin kimlikleri), aciklama, boy, en, yukseklik (mm), agirlik (kg), tasima, olusturma, silindi, cevaplar: [] }
+           Gönderildikten sonra içeriği değişmez, düzeltme yeni sürümdür
+   Cevap = { id, uye, sonuc: 'onay' | 'duzeltme', metin, icerik (onayladığı içerik, surumImzasi), olusturma, silindi }
 
    Oluşturulduktan sonra alanlar yalnız alanYaz ile değişir: kayit.an = { alan: değiştiği an } birleştirmenin ölçüsüdür.
    yazan, degistiren ve yapan alanlarını kapı işler. Silme bir işarettir (silindi: true): kayıt dosyada kalır, başka cihazın
@@ -138,7 +143,8 @@ export const turu = (kayit) => (kayit.tur === 'not' || kayit.tur === 'karar' ? k
 export const kararlar = (proje) => proje.kararlar.filter(gecerli('metin', 'tarih', 'olusturma'))
   .sort((a, b) => b.tarih.localeCompare(a.tarih) || a.olusturma.localeCompare(b.olusturma));
 
-export const fotograflar = (proje) => proje.fotograflar.filter(gecerli('olusturma'))
+/** Toplantıların fotoğrafları; onaya gönderilen dosyalar surumDosyalari ile okunur */
+export const fotograflar = (proje) => proje.fotograflar.filter((f) => !f.surum && gecerli('olusturma')(f))
   .sort((a, b) => b.olusturma.localeCompare(a.olusturma) || b.id.localeCompare(a.id));
 
 export function kapakFotosu(proje) {
@@ -163,7 +169,8 @@ export const toplantiGunleri = (proje) => [...new Set([
   ...(proje.toplantilar || []).map((t) => t.id).filter((gun) => katilanlar(proje, gun).length || toplantiSaati(proje, gun))
 ])].sort().reverse();
 
-export const sonHareket = (proje) => [proje, ...proje.kararlar, ...proje.fotograflar, ...(proje.toplantilar || [])]
+const surumleri = (proje) => (proje.onaylar || []).flatMap((o) => o.surumler || []);
+export const sonHareket = (proje) => [proje, ...proje.kararlar, ...proje.fotograflar, ...(proje.toplantilar || []), ...surumleri(proje), ...surumleri(proje).flatMap((s) => s.cevaplar || [])]
   .flatMap((k) => [k.olusturma, ...Object.values(k.an || {})])
   .filter((an) => typeof an === 'string')
   .reduce((son, an) => (an > son ? an : son), '');
@@ -174,7 +181,9 @@ export const sonHareket = (proje) => [proje, ...proje.kararlar, ...proje.fotogra
 export const EKIP = 'ekip-listesi';
 export const yeniEkip = () => ({ id: EKIP, olusturma: simdi(), kararlar: [], fotograflar: [], uyeler: [] });
 /** Eklenme sırasıyla */
-export const ekipUyeleri = (kayit) => ((kayit && kayit.uyeler) || []).filter(gecerli('ad', 'olusturma')).sort((a, b) => a.olusturma.localeCompare(b.olusturma));
+export const ekipUyeleri = (kayit) => butunUyeler(kayit).filter((u) => !u.silindi);
+/** Çıkarılanlar da içinde: verdikleri onay adlarıyla görünmeye devam eder */
+export const butunUyeler = (kayit) => ((kayit && kayit.uyeler) || []).filter((u) => typeof u.ad === 'string' && typeof u.olusturma === 'string').sort((a, b) => a.olusturma.localeCompare(b.olusturma));
 
 /** Aynı adı bir kez bırakır; ilk görülen yerinde kalır */
 export function tekAdlar(liste) {
@@ -190,6 +199,76 @@ export function modelinKararlari(projeler, proje) {
   return projeler.filter((p) => p.id !== proje.id && sade(p.model).replace(/[^a-z0-9]/g, '') === model)
     .flatMap((p) => kararlar(p).filter((k) => turu(k) === 'karar').map((kayit) => ({ proje: p, kayit })))
     .sort((a, b) => b.kayit.olusturma.localeCompare(a.kayit.olusturma));
+}
+
+/* ── Onaylar: üretime girmeden önce onaylanacak tasarımlar. Onay projeye değil, o sürümün içeriğine verilir ── */
+
+/** dosya: tasarım dosyası şart · olcu: boyutlar ve taşınma şekli şart */
+export const ONAYLAR = [
+  { id: 'kimlik', ad: 'Makine kimlik etiketi', kisa: 'Kimlik etiketi', dosya: true },
+  { id: 'panel', ad: 'Makine panel etiketi', kisa: 'Panel etiketi', dosya: true },
+  { id: 'tasima', ad: 'Makine boyutları ve taşınma şekli', kisa: 'Boyut ve taşıma', olcu: true }
+];
+export const TASIMALAR = ['Tır', 'Kamyon', '20 ft konteyner', '40 ft konteyner', '40 ft HC konteyner', 'Lowbed'];
+
+const eskiden = (a, b) => a.olusturma.localeCompare(b.olusturma) || a.id.localeCompare(b.id);
+export const surumDosyalari = (proje, surum) => proje.fotograflar.filter((f) => f.surum === surum.id && gecerli('olusturma')(f)).sort(eskiden);
+
+/** Onaylananın kendisi: ölçüler, taşıma ve dosyaların parmak izleri. Biri sonradan değişirse verilmiş onaylar sayılmaz */
+export const surumImzasi = (proje, surum) => JSON.stringify([
+  ...['boy', 'en', 'yukseklik', 'agirlik', 'tasima', 'aciklama'].map((a) => surum[a] ?? null), ...surumDosyalari(proje, surum).map((f) => [f.id, f.ozet ?? null])
+]);
+
+/** Yeni sürüm ekler; önceki sürüm geçmişte kalır, onay baştan başlar. kimlik: dosyalarının `surum` alanı */
+export function surumEkle(proje, tur, kimlik, alanlar) {
+  proje.onaylar ||= [];
+  let o = proje.onaylar.find((x) => x.id === tur);
+  if (!o) proje.onaylar.push(o = { id: tur, olusturma: simdi(), surumler: [] });
+  (o.surumler ||= []).push({ id: kimlik, ...alanlar, olusturma: simdi(), cevaplar: [] });
+}
+
+export function cevapEkle(proje, surum, { uye, sonuc, metin }) {
+  const an = simdi();
+  (surum.cevaplar ||= []).push({ id: kayitKimligi(an), uye, sonuc, metin: metin || null, icerik: surumImzasi(proje, surum), olusturma: an });
+}
+
+/** Cevap yalnız sahibinin kendi hesabından ve bu içerik için verildiyse sayılır. yazan'ı kapı işler; henüz gönderilmemiş cevap bu cihazdakinindir */
+function gecerliCevap(surum, imza, uye, ben) {
+  const l = (surum.cevaplar || []).filter((c) => gecerli('olusturma', 'sonuc')(c) && c.uye === uye.id && c.icerik === imza && uye.hesap
+    && (c.yazan || ben) === uye.hesap && (!c.degistiren || c.degistiren === c.yazan));
+  return l.sort(eskiden).pop() || null;
+}
+
+function surumOku(proje, surum, no, uyeler, ben) {
+  const imza = surumImzasi(proje, surum);
+  const kisiler = [...new Set(adlar(surum.onaylayanlar))].map((id) => {
+    const uye = uyeler.find((u) => u.id === id) || { id, ad: 'Ekipte yok' };
+    return { uye, cevap: gecerliCevap(surum, imza, uye, ben) };
+  });
+  const say = (sonuc) => kisiler.filter((k) => k.cevap && k.cevap.sonuc === sonuc).length;
+  const durum = say('duzeltme') ? 'duzeltme' : kisiler.length && say('onay') === kisiler.length ? 'hazir' : 'bekliyor';
+  return { surum, no, kisiler, durum, onay: say('onay'), dosyalar: surumDosyalari(proje, surum) };
+}
+
+/** Bir türün son sürümü ve durumu. uyeler: ekipten çıkarılanlar dahil bütün üyeler; ben: giriş yapanın adresi.
+    @returns { tur, durum: 'yok' | 'bekliyor' | 'duzeltme' | 'hazir', surum, no, kisiler: [{ uye, cevap }], onay (sayısı), dosyalar, eskiler,
+               beklenen: 'onay' (benden onay bekleniyor) | 'surum' (düzeltilmiş dosya benden bekleniyor) | '' } */
+export function onayDurumu(proje, tur, uyeler, ben = '') {
+  const kayit = (proje.onaylar || []).find((o) => o.id === tur.id) || {};
+  const hepsi = (kayit.surumler || []).filter((s) => ['onaylayanlar', 'olusturma'].every((a) => typeof s[a] === 'string')).sort(eskiden)
+    .map((s, i) => surumOku(proje, s, i + 1, uyeler, ben)).filter((s) => !s.surum.silindi);
+  const son = hepsi.pop();
+  if (!son) return { tur, durum: 'yok', kisiler: [], onay: 0, dosyalar: [], eskiler: [], beklenen: '' };
+  const bekleyen = !!ben && son.durum === 'bekliyor' && son.kisiler.some((k) => k.uye.hesap === ben && !k.cevap);
+  const duzeltecek = !!ben && son.durum === 'duzeltme' && (son.surum.yazan || ben) === ben;
+  return { tur, ...son, eskiler: hepsi.reverse(), beklenen: bekleyen ? 'onay' : duzeltecek ? 'surum' : '' };
+}
+
+/** Süren projeler, üç onayıyla: benden beklenen üstte, sonra son hareket */
+export function onayListesi(projeler, uyeler, ben = '') {
+  return projeler.filter((p) => !p.bitti).map((proje) => ({ proje, onaylar: ONAYLAR.map((tur) => onayDurumu(proje, tur, uyeler, ben)) }))
+    .map((x) => ({ ...x, benden: x.onaylar.filter((o) => o.beklenen).length, hazir: x.onaylar.filter((o) => o.durum === 'hazir').length, an: sonHareket(x.proje) }))
+    .sort((a, b) => !!b.benden - !!a.benden || b.an.localeCompare(a.an));
 }
 
 /* ── Takvim: günler yazıdır (yyyy-aa-gg), saat dilimine girmez ── */

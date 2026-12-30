@@ -12,7 +12,7 @@
    Yalnız bildirimler işin sorumlusunu, terminini ve yapıldı işaretini okur.
    Kurulum ve güncelleme: depodaki kapi/KURULUM.md */
 
-const SURUM = 2;
+const SURUM = 3;
 const DEPO = 'TheVanerr/DolfinProje-veri';
 const DAL = 'main';
 const KLASOR_ADI = 'Dolfin Proje';
@@ -421,13 +421,13 @@ function yaz_(ayar, ben, gelenler, kucukler) {
       const projeler = degisen.map(function (p, i) {
         const eskiMetin = eskiler[i];
         const eski = eskiMetin ? projeCoz_(eskiMetin) || sonOkunan_(ayar, yol_(p)) : null;
-        const yeni = damgala_(birlestir_(p, eski || {}), eski, ben.e);
+        const yeni = damgala_(yetkiKisitla_(birlestir_(p, eski || {}), eski, ben), eski, ben.e);
         yeni.id = p.id;
         const metin = metneCevir_(yeni);
         if (metin !== eskiMetin) {
           agac.push({ path: yol_(p), mode: '100644', type: 'blob', content: metin });
           ozet.push(ozet_(yeni, eski));
-          isler = isler.concat(isFarki_(yeni, eski, ben.e));
+          isler = isler.concat(isFarki_(yeni, eski, ben.e), onayFarki_(yeni, eski, ben.e));
         }
         return yeni;
       });
@@ -553,6 +553,41 @@ function alanlar_(a, b) {
 const kayitListesi_ = function (v) {
   return Array.isArray(v) && v.every(function (k) { return k && typeof k === 'object' && typeof k.id === 'string'; });
 };
+
+/** Yönetici olmayanın değiştiremeyeceği alanlar eski hâline döner: projenin silinmesi, ekipte başkasının giriş adresi (onay o adresle
+    verilir), başkasının onaya gönderdiği sürüm ve başkasının cevabı. Reddedilmez, yoksa cihazın eşitlemesi dururdu.
+    Silme ve adreste yeni damga kalır: cihaz eşit damgada kapıdaki değeri alır. js/testkapi.js aynı kuralı uygular */
+function yetkiKisitla_(yeni, eski, ben) {
+  if (ben.y === 'yonetici') return yeni;
+  const liste = function (r, ad) { return r && kayitListesi_(r[ad]) ? r[ad] : []; };
+  const esler = function (y, e, ad, fn) {
+    const once = new Map(liste(e, ad).map(function (r) { return [r.id, r]; }));
+    liste(y, ad).forEach(function (r) { fn(r, once.get(r.id)); });
+  };
+  /** Kaydın kendi alanları damgalarıyla eski hâline döner, içindeki kayıt listeleri kalır */
+  const geriAl = function (r, e) {
+    Object.keys(r).forEach(function (k) { if (!kayitListesi_(r[k])) delete r[k]; });
+    Object.keys(e).forEach(function (k) { if (!kayitListesi_(e[k])) r[k] = e[k]; });
+  };
+  if (yeni.id === EKIP) {
+    esler(yeni, eski, 'uyeler', function (u, e) {
+      const once = (e || {}).hesap || null;
+      const baska = liste(yeni, 'uyeler').some(function (x) { return x !== u && !x.silindi && x.hesap === ben.e; });
+      if ((u.hesap || null) === once || (once === ben.e && !u.hesap) || (!once && u.hesap === ben.e && !baska)) return;
+      u.hesap = once;
+    });
+    return yeni;
+  }
+  if (!eski) return yeni;
+  if (!yeni.silindi !== !eski.silindi) yeni.silindi = !!eski.silindi;
+  esler(yeni, eski, 'onaylar', function (o, eo) {
+    esler(o, eo, 'surumler', function (s, es) {
+      if (es && es.yazan !== ben.e) geriAl(s, es);
+      esler(s, es, 'cevaplar', function (c, ec) { if (ec && ec.yazan !== ben.e) geriAl(c, ec); });
+    });
+  });
+  return yeni;
+}
 
 /** Kimin yazdığını, değiştirdiğini ve "yapıldı" dediğini kapı işler, uygulamanın gönderdiğine bakılmaz */
 function damgala_(yeni, eski, adres) {
@@ -805,7 +840,8 @@ function dosyaOku_(istek) {
    Yazısı telefona kadar şifrelidir. Yalnız mesai saatlerinde gönderilir: zamanla() on dakikada bir çalışır, mesai dışında hemen çıkar;
    o sırada verilen iş sırada bekler. Telefonu kapalı olana mesai bitince artık gitmez (TTL).
    Özellikler: BILDIRIM:<adres> = { c: cihazlar [{ u: adres, p, a: anahtarlar }], yeni, termin } · MESAI = { bas, son, gunler (0 pazar) } ·
-   SIRA = [[proje, iş, sorumlu, 'y' yeni | 'd' termini değişti, yazan]] · SON_OZET = özetin gittiği gün · GIDEN = "gün|sayı" */
+   SIRA = [[proje, iş, sorumlu, 'y' yeni | 'd' termini değişti, yazan], [proje, onay türü, üye kimliği, 'o' onayı bekleniyor, yazan],
+   [proje, onay türü, sürümü gönderen, 'c' cevap verildi, yazan]] · SON_OZET = özetin gittiği gün · GIDEN = "gün|sayı" */
 
 const EKIP = 'ekip-listesi';
 const UYGULAMA = 'https://thevanerr.github.io/DolfinProje/';
@@ -857,6 +893,37 @@ function isFarki_(yeni, eski, adres) {
       if (eskiler.indexOf(ad) < 0) l.push([yeni.id, k.id, ad, 'y', adres]);
       else if ((o.termin || '') !== (k.termin || '')) l.push([yeni.id, k.id, ad, 'd', adres]);
     });
+  });
+  return l;
+}
+
+/* Onaylar: kurallar js/cekirdek.js > onayDurumu'ndadır. Bildirime gereken kadarı burada yeniden hesaplanır */
+const ONAY_ADI = { kimlik: 'Makine kimlik etiketi', panel: 'Makine panel etiketi', tasima: 'Makine boyutları ve taşınma şekli' };
+const eskiden_ = function (a, b) { return String(a.olusturma) < String(b.olusturma) ? -1 : 1; };
+const uyeler_ = function (s) { return typeof s === 'string' ? s.split(',').map(function (x) { return x.trim(); }).filter(Boolean) : []; };
+/** Onay türünün geçerli (son) sürümü; yoksa null */
+function sonSurum_(p, tur) {
+  const o = ((p || {}).onaylar || []).filter(function (x) { return x.id === tur; })[0] || {};
+  return (o.surumler || []).filter(function (s) { return !s.silindi; }).sort(eskiden_).pop() || null;
+}
+/** Üyenin bu sürüme verdiği son cevap: 'onay', 'duzeltme' ya da ''. hesap: üye kimliği → giriş adresi */
+function cevap_(s, uye, hesap) {
+  const c = (s.cevaplar || []).filter(function (x) { return !x.silindi && x.uye === uye && hesap[uye] && x.yazan === hesap[uye] && (!x.degistiren || x.degistiren === x.yazan); }).sort(eskiden_).pop();
+  return c ? c.sonuc : '';
+}
+
+/** Bu yazışta kimin onayı istendi, hangi sürüme cevap verildi: SIRA'nın satırları */
+function onayFarki_(yeni, eski, adres) {
+  if (yeni.id === EKIP || yeni.silindi || yeni.bitti) return [];
+  const l = [];
+  Object.keys(ONAY_ADI).forEach(function (tur) {
+    const s = sonSurum_(yeni, tur);
+    if (!s || Date.now() - Date.parse(s.olusturma) > 60 * 864e5) return; // eski kayıtlar depoya yeniden geliyor
+    const once = sonSurum_(eski, tur);
+    const ayni = once && once.id === s.id ? once : {};
+    uyeler_(s.onaylayanlar).forEach(function (u) { if (uyeler_(ayni.onaylayanlar).indexOf(u) < 0) l.push([yeni.id, tur, u, 'o', adres]); });
+    const eskiler = (ayni.cevaplar || []).map(function (c) { return c.id; });
+    if ((s.cevaplar || []).some(function (c) { return eskiler.indexOf(c.id) < 0; })) l.push([yeni.id, tur, s.yazan, 'c', adres]);
   });
   return l;
 }
@@ -915,7 +982,10 @@ function zamanla_() {
     if (ilk) depo.setProperty('SON_OZET', an.gun);
     return { l: s, ozet: ilk };
   });
-  const hesap = hesaplar_(projeler.filter(function (p) { return p.id === EKIP; })[0], ayar);
+  const ekip = projeler.filter(function (p) { return p.id === EKIP; })[0];
+  const hesap = hesaplar_(ekip, ayar);
+  const uyeHesabi = {};
+  ((ekip || {}).uyeler || []).forEach(function (u) { if (u.hesap && kisiBul_(ayar, u.hesap)) uyeHesabi[u.id] = kisiBul_(ayar, u.hesap).e; });
   const acik = projeler.filter(function (p) { return p.id !== EKIP && !p.silindi && !p.bitti; });
   const giden = [];
   Object.keys(alanlar).forEach(function (e) {
@@ -924,7 +994,10 @@ function zamanla_() {
     const isler = [];
     acik.forEach(function (p) { (p.kararlar || []).forEach(function (k) { if (isMi_(k) && !k.yapildi && benim(k)) isler.push({ p: p, k: k }); }); });
     if (sira.ozet && b.termin !== false) giden.push([e, ozetYaz_(isler, an.gun, m)]);
-    if (b.yeni !== false) giden.push([e, yeniYaz_(isler, sira.l.filter(function (s) { return s[4] !== e && hesap[s[2]] === e; }))]);
+    if (b.yeni !== false) {
+      giden.push([e, yeniYaz_(isler, sira.l.filter(function (s) { return (s[3] === 'y' || s[3] === 'd') && s[4] !== e && hesap[s[2]] === e; }))]);
+      giden.push([e, onayYaz_(acik, sira.l.filter(function (s) { return s[4] !== e; }), e, uyeHesabi)]);
+    }
   });
   gonder_(giden.filter(function (g) { return g[1]; }).map(function (g) { return { e: g[0], cihazlar: alanlar[g[0]].c, ileti: g[1] }; }), (m.son * 60 - an.dakika) * 60);
 }
@@ -966,6 +1039,33 @@ function yeniYaz_(isler, sira) {
   const termin = function (x) { return uyar_(/^\d{4}-\d\d-\d\d$/, x.k.termin) ? 'Son gün ' + gunYaz_(x.k.termin) : 'Termin yok'; };
   if (l.length === 1) return ileti_(yeni ? 'Size bir iş verildi' : 'İşinizin termini değişti', l, function (x) { return kisalt_(x.k.metin, 160) + '\n' + termin(x) + ' · ' + isYeri_(x); });
   return ileti_([yeni && yeni + ' yeni işiniz var', l.length - yeni && (l.length - yeni) + ' işin termini değişti'].filter(Boolean).join(', '), l, function (x) { return kisalt_(x.k.metin, 70) + ' (' + termin(x) + ')'; });
+}
+
+/** Onayı beklenenler ile kendi gönderdiği sürümün sonucu. Gönderilirken yeniden bakılır: o arada onaylanan ya da yerine yeni sürüm
+    gelen atlanır; onaylar tek tek değil, hepsi tamamlanınca haber verilir */
+function onayYaz_(projeler, sira, e, hesap) {
+  const gorulen = {};
+  const l = [];
+  sira.forEach(function (q) {
+    const p = projeler.filter(function (x) { return x.id === q[0]; })[0];
+    const s = (q[3] === 'o' || q[3] === 'c') && p && sonSurum_(p, q[1]);
+    if (!s) return;
+    const kimler = uyeler_(s.onaylayanlar);
+    const cevaplar = kimler.map(function (u) { return cevap_(s, u, hesap); });
+    const duzeltme = cevaplar.indexOf('duzeltme') >= 0;
+    let ne = '';
+    if (q[3] === 'o' && hesap[q[2]] === e && !duzeltme && kimler.indexOf(q[2]) >= 0 && !cevap_(s, q[2], hesap)) ne = 'Onayınız bekleniyor';
+    if (q[3] === 'c' && s.yazan === e) ne = duzeltme ? 'Düzeltme istendi' : kimler.length && cevaplar.every(function (c) { return c === 'onay'; }) ? 'Üretime hazır' : '';
+    const anahtar = p.id + '/' + q[1] + '/' + ne;
+    if (!ne || gorulen[anahtar]) return;
+    gorulen[anahtar] = true;
+    l.push({ p: p, tur: q[1], ne: ne });
+  });
+  if (!l.length) return null;
+  if (l.length === 1) return { b: l[0].ne, m: ONAY_ADI[l[0].tur] + '\n' + isYeri_(l[0]), a: '#/p/' + l[0].p.id + '/o/' + l[0].tur };
+  const satirlar = l.slice(0, 5).map(function (x) { return x.ne + ': ' + kisalt_(x.p.seriNo + ' ' + ONAY_ADI[x.tur], 70); });
+  if (l.length > 5) satirlar.push('ve ' + (l.length - 5) + ' onay daha');
+  return { b: 'Onaylar: ' + l.length + ' yeni haber', m: satirlar.join('\n'), a: '#/onay' };
 }
 
 /** gidenler: [{ e, cihazlar, ileti }]. Artık olmayan cihazın kaydı silinir. Yeniden denenmez. @returns ulaşan sayısı */

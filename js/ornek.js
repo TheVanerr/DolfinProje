@@ -2,18 +2,20 @@
    Yeni bir özelliğin ekranda görünmesi için gereken kayıt buraya eklenir. */
 
 import { gunOku } from './arac.js';
-import { EKIP } from './cekirdek.js';
+import { EKIP, surumImzasi } from './cekirdek.js';
 
 export const KISILER = [
   { e: 'yonetici@example.com', a: 'Deniz Yönetici', y: 'yonetici', sahip: true },
   { e: 'ali@example.com', a: 'Ali Yılmaz', y: 'yazar' },
   { e: 'ayse@example.com', a: 'Ayşe', y: 'yazar' },
-  { e: 'izleyen@example.com', a: 'Can İzleyen', y: 'okur' }
+  { e: 'izleyen@example.com', a: 'Can İzleyen', y: 'okur' },
+  { e: 'murat@example.com', a: 'Murat Demir', y: 'yazar' }
 ];
-const [DENIZ, ALI, AYSE] = KISILER.map((k) => k.e);
+const [DENIZ, ALI, AYSE, , MURAT] = KISILER.map((k) => k.e);
+const HESAPLAR = { u0: DENIZ, u1: ALI, u3: MURAT }; // ekipteki Gmail adresleri; ötekiler henüz eklenmemiş
 
 /** gelistirme: yalnız yerel sunucuda görünen 8 proje de gelsin mi
-    @returns { projeler, resimler: [{ pid, id, yazi, renk, tarih, kararId }] } */
+    @returns { projeler, resimler: [{ pid, id, yazi, renk, tarih, kararId, surum, etiket (kimlik ya da panel), deger }], ekip } */
 export function ornekKayitlar(simdi = new Date(), gelistirme = false) {
   const gun = (n) => { const d = new Date(simdi); d.setDate(d.getDate() + n); return gunOku(d); };
   const an = (n, sira) => new Date(Date.parse(`${gun(n)}T07:00:00.000Z`) + sira * 60000).toISOString();
@@ -129,12 +131,78 @@ export function ornekKayitlar(simdi = new Date(), gelistirme = false) {
           ['karar', 'Fabrika kabulü yapıldı, makine sevke hazır.', { resim: ['Fabrika kabulü', '#5f6673'] }],
           ['is', 'Yedek parça listesi gönderilecek', { sorumlu: 'Ali Yılmaz', termin: -40, yapildi: -41 }]]]], { bitti: an(-38, 0) }));
   }
+  /** surumler: [gün farkı, gönderen, onaylayacaklar, alanlar, [[üye, sonuç, düzeltme metni]]]; etiketin çizimine yazılacaklar: alanlar.deger */
+  const onaya = (pid, tur, ...surumler) => {
+    const p = projeler.find((x) => x.id === pid);
+    if (!p) return;
+    (p.onaylar ||= []).push({ id: tur, olusturma: an(surumler[0][0], 100), yazan: surumler[0][1], surumler: surumler.map(([n, yazan, onaylayanlar, { deger, ...alanlar }, cevaplar = []], i) => {
+      const id = `${pid}-${tur}-${i + 1}`;
+      if (tur !== 'tasima') resimler.push({ pid, id: `f-${id}`, yazi: `${p.seriNo} ${tur} etiketi ${i + 1}`, etiket: tur, deger, tarih: an(n, 100), kararId: null, surum: id });
+      return {
+        id, onaylayanlar, ...alanlar, olusturma: an(n, 100), yazan,
+        cevaplar: cevaplar.map(([uye, sonuc, metin = null], j) => ({ id: `${id}-${uye}`, uye, sonuc, metin, olusturma: an(n, 135 + j * 47), yazan: HESAPLAR[uye] }))
+      };
+    }) });
+  };
+  onaya('ornek-otomotiv', 'kimlik', [-5, ALI, 'u0, u1, u3', { deger: { gerilim: '380 V / 50 Hz' } }, [['u1', 'onay'], ['u0', 'duzeltme', 'Gerilim 380 değil 400 V olacak.']]],
+    [-2, ALI, 'u0, u1, u3', { deger: {}, aciklama: 'Gerilim 400 V olarak düzeltildi.' }, [['u1', 'onay'], ['u3', 'onay']]]);
+  onaya('ornek-otomotiv', 'panel', [-3, DENIZ, 'u0, u1, u2', { deger: {} }, [['u0', 'onay']]]);
+  onaya('ornek-otomotiv', 'tasima', [-6, DENIZ, 'u0, u1, u3', { boy: 3850, en: 1900, yukseklik: 2250, agirlik: 2400, tasima: 'Tır', aciklama: 'Kapı kolu ve lamba sökülü ölçüdür.' }, [['u1', 'onay'], ['u0', 'onay'], ['u3', 'onay']]]);
+  onaya('ornek-rulman', 'kimlik', [-1, DENIZ, 'u0, u1', { deger: {} }, [['u0', 'onay'], ['u1', 'duzeltme', 'Seri numarasının altına imal yılı da yazılsın.']]]);
+  onaya('ornek-rulman', 'tasima', [-1, ALI, 'u0, u1', { boy: 5200, en: 2100, yukseklik: 2400, agirlik: null, tasima: '20 ft konteyner' }, [['u1', 'onay']]]);
+  onaya('ornek-uzun', 'tasima', [-1, ALI, 'u1, u2, u3, u4, u5', { boy: 12600, en: 2350, yukseklik: 2650, agirlik: 11800, tasima: 'İki parça: yıkama tüneli lowbed ile, kurutma tüneli ayrı bir tır ile' }, [['u1', 'onay']]]);
+  onaya('ornek-yelkovan', 'kimlik', [-4, ALI, 'u0, u1', { deger: {} }, [['u0', 'onay'], ['u1', 'onay']]]);
+  onaya('ornek-yelkovan', 'panel', [-4, ALI, 'u0, u1, u3', { deger: {} }, [['u0', 'onay'], ['u1', 'onay'], ['u3', 'onay']]]);
+  onaya('ornek-yelkovan', 'tasima', [-8, DENIZ, 'u0, u1', { boy: 4400, en: 2000, yukseklik: 2300, agirlik: 3100, tasima: 'Tır' }, [['u1', 'onay'], ['u0', 'onay']]]);
+  onaya('ornek-mavidere', 'kimlik', [-3, MURAT, 'u1, u3', { deger: {} }, [['u3', 'onay']]]);
+  onaya('ornek-ucpinar', 'tasima', [-5, ALI, 'u0, u1, u3', { boy: 6100, en: 2450, yukseklik: 3200, agirlik: 7600, tasima: 'Lowbed' }, [['u0', 'onay'], ['u1', 'onay']]]);
+  onaya('ornek-caglayik', 'kimlik', [-7, DENIZ, 'u0, u1', { deger: {} }, [['u0', 'onay'], ['u1', 'onay']]]);
+  onaya('ornek-caglayik', 'tasima', [-7, DENIZ, 'u0, u1, u3', { boy: 11400, en: 2200, yukseklik: 2500, agirlik: 9200, tasima: '40 ft HC konteyner' }, [['u0', 'onay'], ['u1', 'onay'], ['u3', 'onay']]]);
   resimler.push({ pid: 'ornek-otomotiv', id: 'f-genel', yazi: 'Genel görünüş', renk: '#4f6d5a', tarih: an(0, 30), kararId: null });
-  // Deniz ekipte kendini seçmiş, ötekiler seçmemiş: "Siz hangisisiniz?" kartı onlarda görünür
+  // Ayşe'nin adresi ekipte yok: "Siz hangisisiniz?" kartı onda görünür
   const ekip = { id: EKIP, olusturma: an(-60, 0), yazan: DENIZ, kararlar: [], fotograflar: [], uyeler: ['Deniz Yönetici', 'Ali Yılmaz', 'Ayşe Kaya', 'Murat Demir', 'Elif Şahin', 'Zeynep Aydın']
-    .map((ad, i) => ({ id: `u${i}`, ad, hesap: i ? null : DENIZ, olusturma: an(-60, i), yazan: DENIZ })) };
+    .map((ad, i) => ({ id: `u${i}`, ad, hesap: HESAPLAR[`u${i}`] || null, olusturma: an(-60, i), yazan: DENIZ })) };
   return { projeler, resimler, ekip };
 }
+
+const yuvarlak = (c, x, y, en, boy, r, dolgu, cizgi) => {
+  c.beginPath();
+  c.roundRect(x, y, en, boy, r);
+  if (dolgu) { c.fillStyle = dolgu; c.fill(); }
+  if (cizgi) { c.strokeStyle = cizgi; c.stroke(); }
+};
+const YAZI = 'Barlow, Segoe UI, sans-serif';
+const yaz = (c, metin, x, y, punto, { renk = '#1b2129', kalin = 600, yer = 'left' } = {}) => { c.fillStyle = renk; c.font = `${kalin} ${punto}px ${YAZI}`; c.textAlign = yer; c.fillText(metin, x, y); };
+/** Örnek etiketler: metal tip etiketi ve kumanda paneli */
+const ETIKETLER = {
+  kimlik(c, p, { gerilim = '400 V / 50 Hz' }) {
+    yuvarlak(c, 60, 60, 1480, 940, 46, '#dfe3e6', '#7d8790');
+    for (const [x, y] of [[125, 125], [1475, 125], [125, 935], [1475, 935]]) yuvarlak(c, x - 20, y - 20, 40, 40, 20, '#fff', '#7d8790');
+    yaz(c, 'DOLFIN', 200, 220, 118, { kalin: 700, renk: '#b40000' });
+    yaz(c, 'Endüstriyel parça yıkama makinesi', 204, 282, 44, { kalin: 500 });
+    yaz(c, 'CE', 1400, 226, 130, { kalin: 700, yer: 'right' });
+    [['Model', p.model], ['Seri no', p.seriNo], ['Gerilim', gerilim], ['Güç', '24 kW'], ['Su basıncı', '6 bar']].forEach(([ad, deger], i) => {
+      const y = 340 + i * 112;
+      yuvarlak(c, 200, y, 1200, 92, 12, '#fff', '#9aa4ad');
+      yaz(c, ad, 232, y + 62, 46, { kalin: 500, renk: '#4a5561' });
+      yaz(c, deger, 590, y + 64, 54);
+    });
+  },
+  panel(c, p) {
+    yuvarlak(c, 60, 60, 1480, 940, 46, '#2a313a', '#171b21');
+    yuvarlak(c, 130, 130, 700, 430, 20, '#0f3a4d', '#0a2836');
+    yaz(c, p.model, 480, 330, 84, { renk: '#fff', yer: 'center' });
+    yaz(c, 'Yıkama 60 °C', 480, 420, 52, { renk: '#b9dbe8', kalin: 500, yer: 'center' });
+    [['Başlat', 1010, 270, '#17834a'], ['Durdur', 1350, 270, '#c9ced3'], ['Pompa', 260, 740, '#e8a13a'], ['Isıtma', 560, 740, '#e8a13a'], ['Reset', 860, 740, '#2f6fb0']].forEach(([ad, x, y, renk]) => {
+      yuvarlak(c, x - 78, y - 78, 156, 156, 78, renk, '#0d1014');
+      yuvarlak(c, x - 130, y + 104, 260, 70, 10, '#fff');
+      yaz(c, ad, x, y + 156, 48, { yer: 'center' });
+    });
+    yuvarlak(c, 1090, 560, 300, 300, 150, '#f2c200');
+    yuvarlak(c, 1145, 615, 190, 190, 95, '#c00000', '#6d0000');
+    yaz(c, 'Acil durdurma', 1240, 925, 50, { renk: '#fff', yer: 'center' });
+  }
+};
 
 /** Kayıtlar ve tarayıcıda çizilen fotoğrafları, testKapisi.doldur biçiminde */
 export async function ornekVeri(kucukResim, ozet, gelistirme) {
@@ -145,22 +213,26 @@ export async function ornekVeri(kucukResim, ozet, gelistirme) {
     t.width = 1600;
     t.height = 1200;
     const c = t.getContext('2d');
-    c.fillStyle = r.renk;
+    const p = projeler.find((x) => x.id === r.pid);
+    if (r.etiket) t.height = 1060;
+    c.fillStyle = r.renk || '#fff';
     c.fillRect(0, 0, 1600, 1200);
-    c.strokeStyle = 'rgba(255,255,255,.35)';
     c.lineWidth = 6;
-    for (let i = 1; i < 6; i += 1) c.strokeRect(i * 90, i * 70, 1600 - i * 180, 1200 - i * 140);
-    c.fillStyle = '#fff';
-    c.font = '600 110px Segoe UI, sans-serif';
-    c.textAlign = 'center';
-    c.fillText(r.yazi, 800, 640);
+    if (r.etiket) ETIKETLER[r.etiket](c, p, r.deger);
+    else {
+      c.strokeStyle = 'rgba(255,255,255,.35)';
+      for (let i = 1; i < 6; i += 1) c.strokeRect(i * 90, i * 70, 1600 - i * 180, 1200 - i * 140);
+      yaz(c, r.yazi, 800, 640, 110, { renk: '#fff', yer: 'center' });
+    }
     const blob = await new Promise((tamam) => t.toBlob(tamam, 'image/jpeg', 0.9));
     const veri = await blob.arrayBuffer();
     dosyalar.push({ yol: `drive/${r.id}`, veri }, { yol: `kucuk/${r.pid}/${r.id}`, veri: (await kucukResim(blob)).veri });
-    projeler.find((p) => p.id === r.pid).fotograflar.push({
-      id: r.id, ad: `${r.yazi}.jpg`, uzanti: 'jpg', tip: 'image/jpeg', boyut: veri.byteLength, en: 1600, boy: 1200, kucuk: true,
-      kararId: r.kararId, olusturma: r.tarih, yazan: DENIZ, drive: r.id, sha256: await ozet(new Uint8Array(veri))
+    const parmakIzi = await ozet(new Uint8Array(veri));
+    p.fotograflar.push({
+      id: r.id, ad: `${r.yazi}.jpg`, uzanti: 'jpg', tip: 'image/jpeg', boyut: veri.byteLength, en: t.width, boy: t.height, kucuk: true,
+      kararId: r.kararId, olusturma: r.tarih, yazan: DENIZ, drive: r.id, sha256: parmakIzi, ...(r.surum && { surum: r.surum, ozet: parmakIzi })
     });
   }
+  for (const p of projeler) for (const s of (p.onaylar || []).flatMap((o) => o.surumler)) for (const c of s.cevaplar) c.icerik = surumImzasi(p, s);
   return { kisiler: KISILER, projeler: [...projeler, ekip], dosyalar };
 }

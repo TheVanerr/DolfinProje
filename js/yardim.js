@@ -83,6 +83,8 @@ function yazmaOrnegi() {
 
 const durumOrnegi = (sinif, yazi) => h('span', { class: `durum ${sinif}` }, h('span', { class: 'durum-yazi' }, yazi));
 
+const halOrnegi = (sinif, yazi, im) => h('span', { class: `o-hal ${sinif}` }, simge(im), yazi);
+
 /* ── Bölümler: [kimlik, simge, başlık, içerik, örnek] ── */
 
 const bolumler = () => [
@@ -111,10 +113,15 @@ const bolumler = () => [
   ['isler', 'liste', 'İşleri takip edin', [
     h('p', {}, g('Yapılacaklar'), ' sayfasında bütün projelerin açık işleri durur: gecikmiş, bu hafta, daha sonra.'),
     h('ul', {}, h('li', {}, 'Üstteki listeden ', g('Benim işlerim'), '\'i seçince yalnız sizinkiler kalır.'), h('li', {}, 'Her işin yanındaki sayaç kalan süreyi gün, saat ve dakika olarak sayar. İki günden az kalınca sararır, termin geçince “gecikti” yazar.'), h('li', {}, 'Önceki toplantılardan kalan işler, projeye yazarken yazma kutusunun altında da görünür.'), h('li', {}, tus('tablo', 'Excel'), ' görünen işleri dosya olarak indirir.'))], null],
+  ['onay', 'onay', 'Üretimden önce onay alın', [
+    h('p', {}, 'Makine kimlik etiketi, makine panel etiketi, makine boyutları ve taşınma şekli üretime girmeden önce onaylanır.'),
+    sira(['Projenin penceresinde ', g('Onaylar'), ' sekmesini açın, soldan birini seçin.'], [g('Tasarımı yükle'), ' ile PDF ya da resim ekleyin; boyutları ise yazın. Onaylayacak kişilere dokunun, ', g('Onaya gönder'), ' deyin.'], ['Seçilenler ', tus('tik', 'Onayla'), ' ya da ', tus('', 'Düzeltme iste'), ' düğmesine basar. Düzeltme isteyen nedenini yazar.'], ['Seçilen herkes onaylayınca ', g('Üretime hazır'), ' yazar.']),
+    h('p', {}, 'Düzeltilen tasarım yeni sürüm olur ve onayı baştan başlar; eskisi “Önceki sürümler” altında kalır. Üstteki ', g('Onaylar'), ' sayfası bütün projeleri gösterir.')],
+  () => ornek('Onayın durumu', tablo([[halOrnegi('bekliyor', '2/3 onay', 'saat'), 'Bir kişinin onayı bekleniyor'], [halOrnegi('benden', 'Onayınız bekleniyor', 'onay'), 'Sıra sizde'], [halOrnegi('duzeltme', 'Düzeltme istendi', 'kalem'), 'Yeni sürüm yüklenecek'], [halOrnegi('hazir', 'Üretime hazır', 'tik'), 'Üretime verilebilir']]))],
   ['sil', 'sil', 'Yanlış yazdıysanız silin', [
     tablo([['Kayıt', ['Kaleme basın, ', g('Sil'), ' deyin.']], ['Fotoğraf', ['Köşesindeki ', tus('sil'), ' düğmesine basın, “Emin misiniz?” sorusunu onaylayın.']],
       ['Toplantı', ['Toplantının altındaki ', g('Toplantıyı sil'), '\'e basın. Kazara silinmesin diye ekrandaki cümleyi aynen yazmanız istenir.']], ['Proje', ['Proje penceresinde firma adının yanındaki kalemden ', g('Projeyi sil'), '. Burada da cümle yazılır.']]]),
-    h('p', {}, 'Sildikten hemen sonra alttaki ', g('Geri al'), ' ile geri getirebilirsiniz.')], null],
+    h('p', {}, 'Sildikten hemen sonra alttaki ', g('Geri al'), ' ile geri getirebilirsiniz. Projeyi yalnız yönetici silebilir.')], null],
   ['durum', 'saat', 'Kaydedildi mi, nereden anlarım?', [
     h('p', {}, 'Sağ üstteki işaret söyler. Kaydettiğiniz her şey önce cihazınıza yazılır; internet yokken de çalışabilirsiniz.')],
   () => ornek('Sağ üstteki işaret', tablo([[durumOrnegi('tamam', 'Kayıtlı'), 'Her şey ortak kayıtta'], [durumOrnegi('suruyor', 'Gönderilecek (2)'), 'Birazdan gidecek'], [durumOrnegi('uyari', 'Çevrimdışı (2)'), 'İnternet gelince kendiliğinden gider'], [durumOrnegi('hata', 'Giriş gerekli'), 'Üstüne basıp yeniden girin']]))],
@@ -124,9 +131,10 @@ const bolumler = () => [
   bildirimVar() && ['bildirim', 'zil', 'İşleriniz telefonunuza bildirilsin', [
     sira(['Uygulamayı telefona yükleyip ana ekrandan açın (iPhone\'da şart).'], [tus('zil', 'Bildirimleri aç'), ' düğmesine basıp izin verin. Her cihazda bir kez yapılır.'], ['Bildirime dokununca o iş açılır.']),
     h('div', { class: 'y-dugme' }, dugme('zil', 'Bildirimler', bildirimPenceresi))],
-  () => ornek('Ne zaman gelir?', tablo([['Size iş verilince', 'birkaç dakika içinde'], ['Termine bir gün kala', 'sabah, mesai başlayınca'], ['Son gün', 'o sabah'], ['Termin geçince', 'ertesi iş günü sabahı, bir kez'], ['Mesai dışında', 'gelmez, sonraki iş gününe kalır']]))],
+  () => ornek('Ne zaman gelir?', tablo([['Size iş verilince', 'birkaç dakika içinde'], ['Onayınız istenince', 'birkaç dakika içinde'], ['Gönderdiğiniz onay sonuçlanınca', 'birkaç dakika içinde'], ['Termine bir gün kala', 'sabah, mesai başlayınca'], ['Son gün', 'o sabah'], ['Termin geçince', 'ertesi iş günü sabahı, bir kez'], ['Mesai dışında', 'gelmez, sonraki iş gününe kalır']]))],
   yonetici() && ['yonetici', 'kisiler', 'Yönetici: kişi ekleyin', [
-    h('p', {}, g('Toplantı ekibi'), '\'nde adın altına Gmail adresini yazın: o kişi girebilir ve kendi işlerinin bildirimini alır.'),
+    h('p', {}, g('Toplantı ekibi'), '\'nde adın altına Gmail adresini yazın: o kişi girebilir, onay verebilir ve kendi işlerinin bildirimini alır. Adresi olmayan onaylayamaz.'),
+    h('p', {}, g('Yazar'), ' toplantı yazar ve onaylar ama proje silemez. Projeyi yalnız ', g('yönetici'), ' siler; bu yetkiyi verdiğiniz kişi de silebilir.'),
     h('p', {}, g('Kişiler'), ' giriş iznidir: buraya Gmail adresi eklenen kişi uygulamaya girebilir. Yetkiyi değiştirmek ve kişiyi çıkarmak da oradan yapılır.'),
     h('div', { class: 'y-dugme' }, dugme('kisi', 'Kişiler', kisilerPenceresi), dugme('kisiler', 'Toplantı ekibi', ekipPenceresi))], null]
 ].filter(Boolean);

@@ -110,7 +110,7 @@ export function projePenceresi(proje, eklendi) {
     alan('seriNo', 'Seri no', { autofocus: !proje }), alan('firma', 'Firma adı'), alan('model', 'Makine modeli'),
     proje && h('label', { class: 'onay' }, bitti, 'Proje tamamlandı'), hata,
     h('div', { class: 'pencere-alt' },
-      proje && dugme('Projeyi sil', sil, 'sade tehlike solda'),
+      proje && (yonetici() || !oturum.ben) && dugme('Projeyi sil', sil, 'sade tehlike solda'), // kapı da yalnız yöneticiden alır
       dugme('Vazgeç', () => d.kapat()), kaydetBtn)), { yan: !proje });
 }
 
@@ -184,7 +184,7 @@ export function ekipPenceresi() {
       return;
     }
     if (!(oturum.kisiler || []).some((k) => !k.p && k.e === adres)) {
-      if (!await eminMisiniz({ baslik: 'Giriş izni verilsin mi?', metin: `${u.ad}, ${adres} adresiyle girip toplantı yazabilecek ve kendi işlerinin bildirimini alacak.`, sil: 'İzin ver', im: 'tik' })) { ciz(); return; }
+      if (!await eminMisiniz({ baslik: 'Giriş izni verilsin mi?', metin: `${u.ad}, ${adres} adresiyle girip toplantı yazabilecek, tasarımları onaylayabilecek ve kendi işlerinin bildirimini alacak.`, sil: 'İzin ver', im: 'tik' })) { ciz(); return; }
       const { kisiler } = await cagir('kisiYaz', { eposta: adres, ad: u.ad, yetki: 'yazar' });
       oturumYaz({ kisiler: kisiler.map(({ e, a, p }) => ({ e, a, p })) });
       bildir(`${u.ad} artık ${adres} ile girebilir.`);
@@ -307,7 +307,7 @@ export function kisilerPenceresi() {
   form.noValidate = true;
   doldur(null);
   const d = pencere(h('div', { class: 'pencere' }, h('h2', {}, 'Kişiler'),
-    h('p', {}, 'Yalnız buradaki adresler girebilir. “Yazar” toplantı yazar ve fotoğraf ekler. Eklediğiniz kişi uygulamayı açıp Gmail adresini yazar, gelen kodla girer.'), liste, form));
+    h('p', {}, 'Yalnız buradaki adresler girebilir. “Yazar” toplantı yazar, fotoğraf ekler, tasarımı onaya gönderir ve onaylar. Proje silmek ve kişi eklemek yalnız yöneticinin işidir. Eklediğiniz kişi uygulamayı açıp Gmail adresini yazar, gelen kodla girer.'), liste, form));
   iste('kisiler');
 }
 

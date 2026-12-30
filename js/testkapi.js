@@ -2,7 +2,7 @@
    Uygulamanın geri kalanı bunu gerçek kapıdan ayıramaz; test/testkapi.test.js ikisini aynı işlerle karşılaştırır.
    Oturum "test|adres"tir, giriş kodu hep KOD'dur. Fotoğrafın orijinali Drive yerine 'drive/<foto>' yolunda durur. */
 
-import { birlestir, metneCevir } from './cekirdek.js';
+import { birlestir, EKIP, metneCevir } from './cekirdek.js';
 import { base64, baytlar, gitKimligi } from './kapi.js';
 
 export const KOD = '123456';
@@ -23,6 +23,34 @@ function damgala(yeni, eski, adres) {
   return JSON.parse(JSON.stringify(yeni)); // boş alanlar düşer
 }
 
+/** Yönetici olmayanın değiştiremeyeceği alanlar eski hâline döner (Kod.gs > yetkiKisitla_ ile aynı kural) */
+function kisitla(yeni, eski, ben) {
+  if (ben.y === 'yonetici') return yeni;
+  const esler = (y, e, ad, fn) => {
+    const once = new Map(((e || {})[ad] || []).map((r) => [r.id, r]));
+    for (const r of y[ad] || []) fn(r, once.get(r.id));
+  };
+  const geriAl = (r, e) => {
+    for (const k of Object.keys(r)) if (!Array.isArray(r[k])) delete r[k];
+    for (const k of Object.keys(e)) if (!Array.isArray(e[k])) r[k] = e[k];
+  };
+  if (yeni.id === EKIP) {
+    esler(yeni, eski, 'uyeler', (u, e) => {
+      const once = (e || {}).hesap || null;
+      const baska = yeni.uyeler.some((x) => x !== u && !x.silindi && x.hesap === ben.e);
+      if ((u.hesap || null) !== once && !(once === ben.e && !u.hesap) && !(!once && u.hesap === ben.e && !baska)) u.hesap = once;
+    });
+    return yeni;
+  }
+  if (!eski) return yeni;
+  if (!yeni.silindi !== !eski.silindi) yeni.silindi = !!eski.silindi;
+  esler(yeni, eski, 'onaylar', (o, eo) => esler(o, eo, 'surumler', (s, es) => {
+    if (es && es.yazan !== ben.e) geriAl(s, es);
+    esler(s, es, 'cevaplar', (c, ec) => { if (ec && ec.yazan !== ben.e) geriAl(c, ec); });
+  }));
+  return yeni;
+}
+
 /** yerel: kapının kendi veritabanı · kopuk(): bağlantı yokmuş gibi davransın · kilit: iki sekme aynı anda yazmasın */
 export function testKapisi({ yerel, anahtar = () => '', kopuk = () => false, kilit = (fn) => fn(), gecikmeMs = 0 }) {
   const oku = async (ad, yoksa) => ((await yerel.oku('durum', ad)) || { deger: yoksa }).deger;
@@ -32,9 +60,9 @@ export function testKapisi({ yerel, anahtar = () => '', kopuk = () => false, kil
   const bul = async (e) => (await oku('kisiler', [])).find((k) => !k.p && k.e === String(e || '').trim().toLowerCase());
   const yuklenen = new Map();
 
-  async function projeYaz(p, adres) {
+  async function projeYaz(p, ben) {
     const k = await yerel.oku('projeler', p.id);
-    const proje = damgala(birlestir(p, k ? k.proje : {}), k && k.proje, adres);
+    const proje = damgala(kisitla(birlestir(p, k ? k.proje : {}), k && k.proje, ben), k && k.proje, ben.e);
     await yerel.yaz('projeler', { id: p.id, proje, sha: await gitKimligi(metneCevir(proje)) });
     return proje;
   }
@@ -81,7 +109,7 @@ export function testKapisi({ yerel, anahtar = () => '', kopuk = () => false, kil
       cevap.surum = 2;
       const onceki = await oku('bas', '0');
       cevap.projeler = [];
-      for (const p of degisen) cevap.projeler.push(await projeYaz(p, ben.e));
+      for (const p of degisen) cevap.projeler.push(await projeYaz(p, ben));
       for (const { p, f, v } of kucukler) await yerel.yaz('dosyalar', { yol: `kucuk/${p}/${f}`, veri: baytlar(v).buffer });
       cevap.bas = degisen.length ? await ilerlet() : onceki;
       if (onceki !== bas) cevap.liste = Object.fromEntries((await yerel.hepsi('projeler')).map((k) => [k.id, k.sha]));
@@ -161,7 +189,7 @@ export function testKapisi({ yerel, anahtar = () => '', kopuk = () => false, kil
     },
     kisiler: () => oku('kisiler', []),
     /** Başka bir cihazdan yazılmış gibi */
-    baskasiYazsin: (proje, adres) => kilit(async () => { await projeYaz(proje, adres); await ilerlet(); }),
+    baskasiYazsin: (proje, adres) => kilit(async () => { await projeYaz(proje, await bul(adres)); await ilerlet(); }),
     projeler: async () => (await yerel.hepsi('projeler')).map((k) => k.proje),
     dolu: () => oku('hazir', false),
     /** Boş kapıyı doldurur: { kisiler, projeler, dosyalar: [{ yol, veri }] } */

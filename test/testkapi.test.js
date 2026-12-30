@@ -5,7 +5,7 @@ import { createECDH } from 'node:crypto';
 import { kapiKur } from '../js/kapi.js';
 import { bellekYerel } from '../js/yerel.js';
 import { depoKur } from '../js/depo.js';
-import { acikIsler, alanYaz, gecikti, metneCevir, toplantiYaz } from '../js/cekirdek.js';
+import { acikIsler, alanYaz, cevapEkle, EKIP, gecikti, metneCevir, onayDurumu, ONAYLAR, surumEkle, toplantiYaz } from '../js/cekirdek.js';
 import { KISILER, ornekKayitlar } from '../js/ornek.js';
 import { KOD, testKapisi } from '../js/testkapi.js';
 import { sahteKapi } from './sahte-google.js';
@@ -70,6 +70,52 @@ test('yetkiler iki kapıda aynı', async () => {
     ]);
   };
   assert.deepEqual(await sonuc(await testli()), await sonuc(await gercek()));
+});
+
+/** Yazar, yöneticinin işini yapmaya ve başkasının adına onay vermeye çalışır; sonunda { proje, ekip } döner */
+async function yetkiSenaryosu(kisi) {
+  const a = cihaz(kisi(YONETICI));
+  const b = cihaz(kisi(YAZAR));
+  const surum = (p, id) => p.onaylar.find((o) => o.id === 'tasima').surumler.find((s) => s.id === id);
+  const esit = async () => { for (const c of [a, b, a]) assert.equal((await c.esitle()).durum, 'tamam'); };
+  await a.projeEkle({ id: 'proje-3', seriNo: '3', firma: 'ornek-a', model: 'm', olusturma: an, kararlar: [], fotograflar: [] });
+  await a.ekipDegistir((e) => { e.uyeler.push({ id: 'u1', ad: 'Deniz', hesap: YONETICI, olusturma: an }, { id: 'u2', ad: 'Ali', hesap: null, olusturma: an }, { id: 'u3', ad: 'Ayşe', hesap: null, olusturma: an }); });
+  await a.projeDegistir('proje-3', (p) => surumEkle(p, 'tasima', 's1', { onaylayanlar: 'u1, u2', boy: 4000, tasima: 'Tır' }));
+  await esit();
+  await b.ekipDegistir((e) => { // kendi adını seçebilir, başkasının adresini alamaz, ikinci ad seçemez
+    alanYaz(e.uyeler.find((u) => u.id === 'u2'), { hesap: YAZAR });
+    alanYaz(e.uyeler.find((u) => u.id === 'u1'), { hesap: YAZAR });
+  });
+  await esit();
+  await b.ekipDegistir((e) => alanYaz(e.uyeler.find((u) => u.id === 'u3'), { hesap: YAZAR }));
+  await b.projeDegistir('proje-3', (p) => {
+    alanYaz(surum(p, 's1'), { boy: 9000, onaylayanlar: 'u2' });
+    cevapEkle(p, surum(p, 's1'), { uye: 'u1', sonuc: 'onay' });
+    surumEkle(p, 'tasima', 's2', { onaylayanlar: 'u1', boy: 1 });
+    alanYaz(surum(p, 's2'), { silindi: true }); // kendi sürümünü geri çekebilir
+    alanYaz(p, { silindi: true });
+  });
+  await esit();
+  assert.ok(await b.proje('proje-3'), 'yazarın sildiği proje geri gelmeli');
+  await a.projeDegistir('proje-3', (p) => cevapEkle(p, surum(p, 's1'), { uye: 'u1', sonuc: 'onay' }));
+  await esit();
+  await b.projeDegistir('proje-3', (p) => alanYaz(surum(p, 's1').cevaplar.find((c) => c.yazan === YONETICI), { silindi: true }));
+  await esit();
+  const son = await b.proje('proje-3');
+  const ekip = await b.ekip();
+  assert.equal(surum(son, 's1').boy, 4000);
+  assert.equal(onayDurumu(son, ONAYLAR[2], ekip.uyeler, YAZAR).onay, 1); // yalnız yöneticinin kendi onayı
+  assert.deepEqual(ekip.uyeler.map((u) => u.hesap), [YONETICI, YAZAR, null]);
+  await a.projeDegistir('proje-3', (p) => alanYaz(p, { silindi: true }));
+  await esit();
+  assert.equal(await b.proje('proje-3'), null, 'yöneticinin sildiği proje silinir');
+  // Rastgele kimlikler çıkarılır, geri kalanı iki kapıda aynıdır
+  return JSON.parse(JSON.stringify({ son: sade(son), ekip: sade(ekip) }, (k, v) => (k === 'cevaplar' ? v.map((c) => ({ ...c, id: 'x' })).sort((x, y) => (x.yazan < y.yazan ? -1 : 1)) : k === 'icerik' ? 'x' : v)));
+}
+
+test('yazar proje silemez, başkasının adına onay veremez, sürümünü değiştiremez; iki kapıda aynı', async () => {
+  const [t, g] = await Promise.all([testli().then(yetkiSenaryosu), gercek().then(yetkiSenaryosu)]);
+  assert.deepEqual(t, g);
 });
 
 test('bildirim ayarları iki kapıda aynı', async () => {

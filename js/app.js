@@ -1,5 +1,5 @@
 /* Dolfin Proje: yön, durum göstergesi, açılış.
-   Adres: #/ · #/acik · #/benim (açık işlerde "Benim işlerim") · #/yeni (yeni proje) · #/paylas (paylaşılan fotoğraf) · #/yardim · #/p/<proje> · #/p/<proje>/k/<karar> · #/p/<proje>/f/<foto> · #/p/<proje>/t/<gün>
+   Adres: #/ · #/onay (onaylar) · #/acik · #/benim (açık işlerde "Benim işlerim") · #/yeni (yeni proje) · #/paylas (paylaşılan fotoğraf) · #/yardim · #/p/<proje> · #/p/<proje>/k/<karar> · #/p/<proje>/f/<foto> · #/p/<proje>/t/<gün> · #/p/<proje>/o/<onay türü>
    (telefonun geri tuşu bu yüzden çalışır) */
 
 import { avatar, azHareket, bugun, h, simge, tarihSaat, ustArac } from './arac.js';
@@ -9,6 +9,7 @@ import { bildirimTazele } from './bildirimler.js';
 import { bakiciAc, bakiciKapat, resimleriTamamla } from './fotolar.js';
 import { girisFormu } from './giris.js';
 import { acikSayfasi, benimIslerim, listeSayfasi, projeEklendi } from './liste.js';
+import { onayBekleyen, onaySayfasi } from './onay.js';
 import { AD, TEST } from './ortam.js';
 import { paylasSayfasi } from './paylas.js';
 import { girisPenceresi, hesapPenceresi, kapiPenceresi, kapiUyarisi, kisilerPenceresi, KURULUM, projePenceresi } from './pencere.js';
@@ -42,13 +43,13 @@ function sekmeCiz(kayarak) {
   sekmeYeri = yer;
 }
 
-/* Proje, geldiği sayfanın (projeler ya da yapılacaklar) üstünde pencere olarak açılır; arkadaki sayfa yerinde kalır */
+/* Proje, geldiği sayfanın (projeler, onaylar ya da yapılacaklar) üstünde pencere olarak açılır; arkadaki sayfa yerinde kalır */
 let arka = null; // #sayfa'daki sayfa
 let pencerede = null; // #ayrinti'daki proje
 const etkin = () => pencerede || arka;
 let oncekiAdres = ''; // fotoğraf açılmadan önceki adres
 const kaydirma = new Map();
-const ARKA_ADRES = { liste: '#/', acik: '#/acik' };
+const ARKA_ADRES = { liste: '#/', onay: '#/onay', acik: '#/acik' };
 
 function arkaKur(anahtar, kur) {
   if (arka && arka.anahtar === anahtar) return false;
@@ -72,7 +73,7 @@ function kilitle() {
 function pencereAc(pid) {
   const kok = $('ayrinti');
   const ilk = !pencerede;
-  if (pencerede) pencerede.kapandi = true;
+  if (pencerede) pencerede.kapat();
   pencerede = projeSayfasi(kok, pid, ARKA_ADRES[arka.anahtar]);
   for (const e of ARKADAKILER()) e.inert = true;
   kilitle();
@@ -83,7 +84,7 @@ function pencereAc(pid) {
 function pencereKapat() {
   if (!pencerede) return;
   const { anahtar } = pencerede;
-  pencerede.kapandi = true;
+  pencerede.kapat();
   pencerede = null;
   for (const e of ARKADAKILER()) e.inert = false;
   document.documentElement.classList.remove('kilit', 'kayar');
@@ -115,26 +116,28 @@ async function yonlendir() {
   const benim = location.hash === '#/benim'; // bildirimden gelinir
   if (benim) { benimIslerim(); history.replaceState(null, '', '#/acik'); }
   const adres = location.hash || '#/';
-  const [, pid, tur, kid] = adres.match(/^#\/p\/([a-z0-9-]+)(?:\/([fkt])\/([A-Za-z0-9-]+))?$/) || [];
+  const [, pid, tur, kid] = adres.match(/^#\/p\/([a-z0-9-]+)(?:\/([fkot])\/([A-Za-z0-9-]+))?$/) || [];
   if (tur !== 'f') oncekiAdres = adres;
   const proje = pid && tur !== 't' ? pid : ''; // pencerede açılacak proje
-  let arkaAnahtar = tur === 't' ? `${pid}/${kid}` : { '#/acik': 'acik', '#/paylas': 'paylas', '#/yardim': 'yardim' }[adres] || 'liste';
+  let arkaAnahtar = tur === 't' ? `${pid}/${kid}` : { '#/onay': 'onay', '#/acik': 'acik', '#/paylas': 'paylas', '#/yardim': 'yardim' }[adres] || (tur === 'o' ? 'onay' : 'liste');
   if (proje && arka && ARKA_ADRES[arka.anahtar]) arkaAnahtar = arka.anahtar;
   if (!proje) pencereKapat();
-  const arkaYeni = arkaKur(arkaAnahtar, (kok) => (tur === 't' ? tutanakSayfasi(kok, pid, kid) : ({ acik: acikSayfasi, paylas: paylasSayfasi, yardim: yardimSayfasi }[arkaAnahtar] || listeSayfasi)(kok)));
+  const arkaYeni = arkaKur(arkaAnahtar, (kok) => (tur === 't' ? tutanakSayfasi(kok, pid, kid) : ({ onay: onaySayfasi, acik: acikSayfasi, paylas: paylasSayfasi, yardim: yardimSayfasi }[arkaAnahtar] || listeSayfasi)(kok)));
   const pencereYeni = !!proje && !(pencerede && pencerede.anahtar === proje);
   if (pencereYeni) pencereAc(proje);
   document.body.dataset.sayfa = tur === 't' ? 'tutanak' : proje ? 'proje' : arkaAnahtar;
   for (const a of $('nav').querySelectorAll('a')) a.setAttribute('aria-current', a.hash === (ARKA_ADRES[arkaAnahtar] || (tur === 't' ? '#/' : adres)) ? 'page' : 'false');
   if (arkaYeni) sekmeCiz(true);
-  if (tur === 'k') {
-    pencerede.vurgula(kid);
-    // Bağlantı bir kez kaydırır: fotoğraftan geri dönünce yeniden karara atlamasın
+  if (tur === 'k' || tur === 'o') {
     oncekiAdres = `#/p/${pid}`;
-    history.replaceState(null, '', oncekiAdres);
+    if (tur === 'o') pencerede.onayAc(kid);
+    else { // bağlantı bir kez götürür: fotoğraftan geri dönünce yeniden karara atlamasın
+      pencerede.vurgula(kid);
+      history.replaceState(null, '', oncekiAdres);
+    }
   }
   const bu = etkin();
-  if (pencereYeni || tur === 'k') await pencerede.ciz();
+  if (pencereYeni || tur === 'k' || tur === 'o') await pencerede.ciz();
   if (arkaYeni || benim) {
     const altta = arka;
     await altta.ciz();
@@ -173,7 +176,11 @@ addEventListener('keydown', (e) => {
 });
 
 async function sayiCiz() {
-  const acik = acikIsler(await depo.projeler()).flatMap((g) => g.kararlar);
+  const projeler = await depo.projeler();
+  const onay = onayBekleyen(projeler);
+  $('onay-sayi').textContent = onay || '';
+  $('onay-sayi').title = onay ? `Sizden beklenen ${onay} onay` : '';
+  const acik = acikIsler(projeler).flatMap((g) => g.kararlar);
   const geciken = acik.filter((k) => gecikti(k, bugun())).length;
   simgeSayisi(geciken);
   $('acik-sayi').textContent = acik.length || '';
@@ -272,7 +279,7 @@ setInterval(surumBak, 60000);
 history.scrollRestoration = 'manual';
 guvenli(async () => {
   if (testModu) document.body.prepend(await testModu.cubuk({ depo, bildir, guvenli, cihaziBosalt }));
-  for (const [i, ad] of ['pano', 'liste', 'kisiler', 'yardim'].entries()) $('nav').children[i].prepend(simge(ad));
+  for (const [i, ad] of ['pano', 'onay', 'liste', 'kisiler', 'yardim'].entries()) $('nav').children[i].prepend(simge(ad));
   const olcu = new ResizeObserver(() => sekmeCiz(false));
   for (const e of [$('nav'), ...$('nav').querySelectorAll('a, button')]) olcu.observe(e);
   await ekipAl();

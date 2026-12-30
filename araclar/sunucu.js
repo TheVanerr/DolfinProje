@@ -1,6 +1,8 @@
 /* Geliştirme sunucusu:  node araclar/sunucu.js          tarayıcıda test modunu açar (--acma: açmaz)
                          node araclar/sunucu.js --gizli  gizli pencerede açar, kapanınca denenenler silinir (dene.cmd bunu çağırır)
+                         node araclar/sunucu.js --gercek  gerçek kayıtların kopyasıyla açar, denenenler tarayıcıda kalır (dene-gercek.cmd)
    http://localhost:8370/?test  test modu (örnek veri)
+   http://localhost:8370/?test=gercek  gerçek kayıtların kopyası (araclar/gercek.js); hiçbir yere yazılmaz
    http://localhost:8370/       gerçek kapi/Kod.gs, taklit Google ve GitHub üzerinde; giriş kodu bu pencerede yazar
    Dosya kaydedilince açık sayfa yenilenir (yalnız CSS değiştiyse sayfa yenilenmeden). Yalnız bu bilgisayardan açılır. */
 
@@ -23,8 +25,8 @@ k.onmessage = (e) => {
   l.href = l.href.split('?')[0] + '?' + Date.now();
 };`;
 
-/** canli: dosya değişince yenile · kapi: taklit Google üzerinde gerçek Kod.gs (yoksa uygulama kapısız açılır). @returns { adres, kapat } */
-export async function sunucu({ port = 0, canli = false, kapi = null } = {}) {
+/** canli: dosya değişince yenile · kapi: taklit Google üzerinde gerçek Kod.gs (yoksa uygulama kapısız açılır) · gercek: gerçek kayıtların kopyasını veren işlev. @returns { adres, kapat } */
+export async function sunucu({ port = 0, canli = false, kapi = null, gercek = null } = {}) {
   const dinleyen = new Set();
   const s = http.createServer(async (istek, yanit) => {
     const { pathname } = new URL(istek.url, 'http://x');
@@ -41,6 +43,12 @@ export async function sunucu({ port = 0, canli = false, kapi = null } = {}) {
       const parcalar = [];
       for await (const p of istek) parcalar.push(p);
       ver('application/json', kapi().doPost(Buffer.concat(parcalar).toString()));
+      return;
+    }
+    if (pathname === '/__gercek' && gercek) {
+      // Müşteri kaydıdır: yalnız bu bilgisayardaki uygulamanın kendisine verilir, başka bir sitenin isteğine değil
+      if (!/^(localhost|127\.0\.0\.1):\d+$/.test(istek.headers.host || '') || !['same-origin', undefined].includes(istek.headers['sec-fetch-site'])) { yanit.writeHead(403); yanit.end(); return; }
+      try { ver('application/json', JSON.stringify(await gercek())); } catch (e) { console.error(e.message); yanit.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }); yanit.end(e.message); }
       return;
     }
     if (pathname === '/js/ayar.js') { ver(TIP.js, `export const KAPI = '${kapi ? '/__kapi' : ''}';`); return; }
@@ -63,11 +71,14 @@ export async function sunucu({ port = 0, canli = false, kapi = null } = {}) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const gizli = process.argv.includes('--gizli');
+  const deneme = process.argv.includes('--gercek');
+  const acilis = deneme ? '?test=gercek' : '?test';
   /** Gizli pencerede her açılış örnek veriyle başlar, tarayıcıda bir şey kalmaz */
   const ac = (adres) => new Promise((tamam) => {
     if (process.env.CI || process.argv.includes('--acma') || process.platform !== 'win32') { tamam(); return; }
     spawn('cmd', ['/c', 'start', '', ...(gizli ? ['msedge', '--inprivate'] : []), adres], { stdio: 'ignore' }).on('close', tamam);
   });
+  const { gercekKopya } = await import('./gercek.js');
   const { sahteKapi } = await import(pathToFileURL(path.join(KOK, 'test/sahte-google.js')));
   const SAHIP = 'yonetici@example.com';
   const kur = () => {
@@ -85,10 +96,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   };
   let k = kur();
   const port = Number(process.env.PORT) || 8370;
-  const s = await sunucu({ port, canli: true, kapi: () => k }).catch(async (e) => {
+  const s = await sunucu({ port, canli: true, kapi: () => k, gercek: gercekKopya }).catch(async (e) => {
     const acik = e.code === 'EADDRINUSE';
-    console.error(acik ? `Sunucu zaten açık: http://localhost:${port}/?test` : e);
-    if (acik && gizli) await ac(`http://localhost:${port}/?test`);
+    console.error(acik ? `Sunucu zaten açık: http://localhost:${port}/${acilis}` : e);
+    if (acik && (gizli || deneme)) await ac(`http://localhost:${port}/${acilis}`);
     process.exit(1);
   });
   let saat = null;
@@ -107,8 +118,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       s.duyur(l.every((a) => a.endsWith('.css')) ? 'css' : 'hepsi');
     }, 120);
   });
-  console.log(gizli
+  console.log(deneme
+    ? `Gerçek kayıtların kopyası tarayıcıda açıldı: ${s.adres}${acilis}\nYazdıklarınız bu tarayıcıda kalır; asıl kayıtlara, git'e ve Google'a hiçbir şey gitmez.\nBitince bu siyah pencereyi kapatın.`
+    : gizli
     ? 'Test modu gizli pencerede açıldı. Gerçek kayıtlara dokunmaz, pencere kapanınca denedikleriniz silinir.\nBitince bu siyah pencereyi de kapatın.'
     : `Test modu (örnek veri):  ${s.adres}?test\nGerçek Kod.gs ile:       ${s.adres}   giriş: ${SAHIP}, kod bu pencerede yazar\nDurdurmak için Ctrl+C`);
-  ac(`${s.adres}?test`);
+  ac(`${s.adres}${acilis}`);
 }

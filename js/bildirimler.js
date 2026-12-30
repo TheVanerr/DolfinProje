@@ -157,9 +157,9 @@ export function bildirimPenceresi() {
         : !destekli ? [h('p', {}, 'Bu tarayıcı bildirim alamıyor. Telefonda Chrome ile, iPhone\'da ana ekrana ekleyerek açın.')]
           : izin() === 'denied' ? [h('p', {}, 'Bu cihazda bildirim izni kapalı. Telefonun ya da tarayıcının ayarlarından Dolfin Proje için bildirimlere izin verin, sonra uygulamayı yeniden açın.')]
             : [h('p', { class: `bildirim-durum${o ? ' acik' : ''}` }, simge('zil'), h('strong', {}, o ? 'Bu cihazda açık' : 'Bu cihazda kapalı'))],
-      h('p', {}, 'Size iş verilince ve işinizin termini yaklaşınca haber gelir', durum ? [': ', h('strong', {}, mesaiYazi(durum.mesai)), ' arasında.'] : '.'),
+      h('p', {}, 'Size iş verilince, onayınız istenince ve işinizin termini yaklaşınca haber gelir', durum ? [': ', h('strong', {}, mesaiYazi(durum.mesai)), ' arasında.'] : '.'),
       !eslesti && h('p', { class: 'hata-metni' }, 'Gmail adresiniz toplantı ekibinden kimseyle eşleşmiyor, bu yüzden size bildirim gelmez. Yönetici, Toplantı ekibi\'nde adınızın altına adresinizi yazmalı.'),
-      durum && o && h('div', { class: 'tercihler' }, tercih('yeni', 'Bana iş verilince ya da termini değişince'), tercih('termin', 'Sabahları: yarın biten, bugün biten ve geciken işlerim')),
+      durum && o && h('div', { class: 'tercihler' }, tercih('yeni', 'Bana iş verilince, onayım istenince ya da onaya gönderdiğim sonuçlanınca'), tercih('termin', 'Sabahları: yarın biten, bugün biten ve geciken işlerim')),
       durum && yonetici() && [mesaiAlani(), kimler()]
     ].flat(2).filter(Boolean));
     alt.replaceChildren(...[

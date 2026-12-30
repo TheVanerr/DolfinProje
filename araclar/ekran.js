@@ -1,4 +1,4 @@
-/* Ekran denetimi:  node araclar/ekran.js
+/* Ekran denetimi:  node araclar/ekran.js            (yalnız biri: node araclar/ekran.js telefon)
    Test modunu örnek veriyle bilgisayar ve telefon genişliğinde gezer, temel işleri yapar. Bakılan: sayfa yana taşıyor mu,
    tarayıcıda hata çıktı mı, yazılan kayıt yerine ulaştı mı. Görüntüler ekran/ klasörüne yazılır (git'e girmez).
    Yeni ekran ya da pencere eklenince aşağıya bir satır eklenir. */
@@ -24,6 +24,16 @@ window.soyle = (transcript) => { const o = window.dinleyen; const s = [{ transcr
 
 // En dar telefon, geniş harfli yazı tipi: her cihazın yazı tipi başka, burada sığan yazı orada taşabilir
 const GENIS_YAZI = "{ const s = new CSSStyleSheet(); s.replaceSync('html { font-family: Verdana, \"DejaVu Sans\", sans-serif !important; }'); document.adoptedStyleSheets = [s]; }";
+
+const PDF = `%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 180]/Contents 4 0 R/Resources<</Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>>>endobj
+4 0 obj<</Length 62>>stream
+2 w 10 10 280 160 re S BT /F 22 Tf 60 82 Td (Panel etiketi) Tj ET
+endstream endobj
+trailer<</Root 1 0 R>>
+%%EOF`;
 
 async function gez(ad, { once = '', ...boyut }) {
   const t = await tarayici({ ...boyut, once: KONUSMA + once });
@@ -175,6 +185,60 @@ async function gez(ad, { once = '', ...boyut }) {
     await t.olana("location.hash === '#/' && document.querySelector('a.kart') && !document.querySelector('.kart[href$=ornek-bos]')", 'proje silinmedi');
     await geriAl('Proje silindi');
     await t.olana("document.querySelector('.kart[href$=ornek-bos]')", 'silinen proje geri gelmedi');
+    // Onaylar: listeden bakılır, projenin penceresinde onaylanır, düzeltme istenir, yeni tasarım gönderilir
+    await ac('#/onay', "document.querySelectorAll('.o-kart').length >= 11 && document.querySelector('.o-kart').querySelectorAll('.levha').length === 3", 'onaylar');
+    const suz = (i) => t.js(`document.querySelectorAll('.uclu button')[${i}].click()`);
+    await suz(2);
+    await t.olana("document.querySelectorAll('.levha').length && [...document.querySelectorAll('.levha')].every((e) => e.matches('.hazir'))", 'üretime hazır süzgeci');
+    await bak('uretime-hazir');
+    await suz(1);
+    await t.olana("document.querySelectorAll('.levha.benden').length && [...document.querySelectorAll('.o-kart')].every((e) => e.querySelector('.levha.benden'))", 'sizden beklenen süzgeci');
+    await suz(0);
+    const karar = (yazi) => `document.querySelector('.o-karar strong')?.textContent === '${yazi}'`;
+    await ac('#/p/ornek-otomotiv/o/tasima', `${karar('Üretime hazır')} && document.querySelector('.o-olcu')`, 'onay-tasima');
+    await ac('#/p/ornek-otomotiv/o/kimlik', `${karar('Onayınız bekleniyor')} && document.querySelector('.o-buyuk img')?.naturalWidth`, 'onay-kimlik');
+    const sigmayan = await t.js("const k = document.querySelector('.sekmeler'); return k.lastElementChild.getBoundingClientRect().right - Math.min(innerWidth, k.getBoundingClientRect().right)");
+    if (sigmayan > 0) sorunlar.push(`${ad} › projenin sekmeleri ${Math.round(sigmayan)} px kesiliyor`);
+    await t.tikla('[data-odak=duzelt]');
+    await t.olana("document.querySelector('dialog[open] textarea')", 'düzeltme penceresi');
+    await t.tikla('dialog[open] .btn.ana');
+    await t.olana("document.querySelector('dialog[open] .hata-metni')?.textContent === 'Neyin düzeltileceğini yazın.'", 'düzeltme boş gönderildi');
+    await t.js("document.querySelector('dialog[open] textarea').focus()");
+    await t.yaz('Logo biraz daha büyük olsun.');
+    await bak('duzeltme-iste');
+    await t.tikla('dialog[open] .btn.ana');
+    await t.olana(`document.querySelector('.o-karar.duzeltme') && document.querySelector('.o-kisiler').innerText.includes('Logo biraz daha büyük olsun.')`, 'düzeltme isteği görünmedi');
+    await bak('duzeltme-istendi');
+    await ac('#/p/ornek-rulman/o/tasima', karar('Onayınız bekleniyor'), 'onay-bekleyen');
+    await t.tikla('[data-odak=onayla]');
+    await t.olana(`${karar('Üretime hazır')} && document.querySelector('.o-sec[aria-pressed=true] .o-hal').textContent === 'Üretime hazır'`, 'son onayla üretime hazır olmadı');
+    await ac('#/p/ornek-bos/o/panel', "document.querySelector('.o-bos:not([hidden]) .btn')", 'onay-bos');
+    await t.tikla('.o-bos .btn');
+    await t.olana("document.querySelector('.o-gonder')", 'gönderme paneli');
+    await t.js(`const d = new DataTransfer(); d.items.add(new File([${JSON.stringify(PDF)}], 'panel etiketi ğ.pdf', { type: 'application/pdf' })); const g = document.querySelector('.o-gonder input[type=file]'); g.files = d.files; g.dispatchEvent(new Event('change'))`);
+    await t.olana("document.querySelector('.o-dosya b')?.textContent === 'panel etiketi ğ.pdf'", 'seçilen tasarım görünmedi');
+    const herkes = () => t.js("const b = [...document.querySelectorAll('.o-gonder button')].find((x) => x.textContent === 'Herkes'); if (b.getAttribute('aria-pressed') !== 'true') b.click()");
+    await herkes();
+    await bak('onaya-gonder');
+    await t.tikla('.o-gonder .btn.kirmizi');
+    await t.olana("!document.querySelector('.o-gonder') && document.querySelector('.o-sec[aria-pressed=true] .o-hal').textContent === 'Onayınız bekleniyor' && document.querySelectorAll('.o-kisi').length >= 4", 'tasarım onaya gitmedi');
+    await ac('#/p/ornek-bos/o/tasima', "document.querySelector('.o-bos:not([hidden]) .btn')?.textContent === 'Boyutları gir'", 'tasima-bos');
+    await t.tikla('.o-bos .btn');
+    await t.olana("document.querySelector('.o-gonder [name=boy]')", 'boyut paneli');
+    for (const [alan, deger] of [['boy', '3850'], ['en', '1900'], ['yukseklik', '2250']]) {
+      await t.js(`document.querySelector('.o-gonder [name=${alan}]').focus()`);
+      await t.yaz(deger);
+    }
+    await t.js("[...document.querySelectorAll('.o-gonder .cip')].find((b) => b.textContent === 'Tır').click()");
+    await herkes();
+    await bak('boyut-gir');
+    await t.tikla('.o-gonder .btn.kirmizi');
+    await t.olana("!document.querySelector('.o-gonder') && document.querySelector('.o-olcu')?.innerText.includes('3.850 mm')", 'boyutlar onaya gitmedi');
+    await t.esc();
+    await t.js("location.hash = '#/'");
+    await t.tikla('a.kart[href$=ornek-bos]');
+    await t.olana("document.querySelector('.proje [data-ad=toplanti]')?.getAttribute('aria-selected') === 'true'", 'karttan açılan proje toplantıyı göstermedi');
+    await t.olana(ESITLENDI, 'onaylar kapıya gitmedi');
     await ac('#/', "document.querySelector('.yeni-kart button')", 'liste');
     // Yeni proje: panel kapanır, liste ekranda kalır, iletiden projeye gidilir
     await ara('nozul');
@@ -205,10 +269,10 @@ async function gez(ad, { once = '', ...boyut }) {
     await t.tikla('#durum');
     await t.js("[...document.querySelectorAll('dialog[open] .ayar-dugme .btn')].find((b) => b.textContent === 'Toplantı ekibi').click()");
     await t.olana("document.querySelector('.adres[aria-label=\"Gmail: Ali Yılmaz\"]')?.value === 'ali@example.com'", 'adı tutan kişinin adresi görünmedi');
-    await t.js("const g = document.querySelector('.adres[aria-label=\"Gmail: Murat Demir\"]'); g.value = 'Murat@example.com'; g.dispatchEvent(new Event('change'))");
+    await t.js("const g = document.querySelector('.adres[aria-label=\"Gmail: Elif Şahin\"]'); g.value = 'Elif@example.com'; g.dispatchEvent(new Event('change'))");
     await t.olana("document.querySelectorAll('dialog[open]').length === 2", 'giriş izni sorusu');
     await t.js("[...document.querySelectorAll('dialog')].pop().querySelector('.btn.ana').click()");
-    await t.olana("document.querySelector('.adres[aria-label=\"Gmail: Murat Demir\"]')?.value === 'murat@example.com' && document.querySelectorAll('dialog[open]').length === 1", 'adres kaydedilmedi');
+    await t.olana("document.querySelector('.adres[aria-label=\"Gmail: Elif Şahin\"]')?.value === 'elif@example.com' && document.querySelectorAll('dialog[open]').length === 1", 'adres kaydedilmedi');
     await pencere('ekip');
     // Bildirim: karttan açılır, ayarlar kapıya yazılır
     await t.js("location.hash = '#/acik'");
@@ -249,10 +313,16 @@ async function gez(ad, { once = '', ...boyut }) {
     await t.js("[...document.querySelectorAll('.ben-kimim .cip')].find((b) => b.textContent.includes('Ayşe Kaya')).click()");
     await t.olana("!document.querySelector('.ben-kimim') && document.querySelector('#bildirim span').textContent === 'Merhaba Ayşe Kaya'", 'ekipte adını seçemedi');
     await t.js("location.hash = '#/p/ornek-rulman'");
+    await t.tikla('.p-bas .duzenle');
+    await t.olana("document.querySelector('dialog[open] [name=firma]')", 'proje bilgileri');
+    if (await t.js("return !!document.querySelector('dialog[open] .btn.tehlike')")) sorunlar.push(`${ad} › yönetici olmayan proje silme düğmesini görüyor`);
+    await t.js("document.querySelectorAll('dialog').forEach((d) => d.close())");
     await kim('izleyen@example.com');
     await t.olana("document.querySelector('.toplanti')", 'izleyenin projesi');
     if (await t.js("return !!document.querySelector('.yaz, .p-yaz, .duzenle') || !document.querySelector('#kisiler').hidden")) sorunlar.push(`${ad} › yalnız gören kişi yazma ya da Kişiler düğmesini görüyor`);
     await bak('yalniz-goren');
+    await ac('#/p/ornek-otomotiv/o/kimlik', "document.querySelector('.o-karar')", 'yalniz-goren-onay');
+    if (await t.js("return !!document.querySelector('[data-odak=gonder], [data-odak=onayla], [data-odak=duzelt], .o-alt .tehlike')")) sorunlar.push(`${ad} › yalnız gören kişi onay düğmesi görüyor`);
     if (await t.js("return Object.keys(localStorage).some((k) => k.startsWith('dolfinproje_'))")) sorunlar.push(`${ad} › test modu gerçek uygulamanın kayıtlarına yazdı`);
     // Hiç proje yokken: arama yok, tek asıl düğme "Yeni proje". Eşitleme sürerken boşaltılırsa yarıda kalan okuma hata verir
     await t.olana("/^(Kayıtlı|Gönderilecek)/.test(document.querySelector('#durum').textContent)", 'izleyenin eşitlemesi');
@@ -272,7 +342,9 @@ async function gez(ad, { once = '', ...boyut }) {
   }
 }
 
-await Promise.all([gez('bilgisayar', { en: 1360, boy: 900 }), gez('telefon', { en: 390, boy: 844, telefon: true }), gez('telefon-dar', { en: 360, boy: 740, telefon: true, once: GENIS_YAZI }), gez('tablet', { en: 820, boy: 1180, telefon: true }), gez('tablet-yan', { en: 1180, boy: 820, telefon: true })]);
+const BOYUTLAR = { bilgisayar: { en: 1360, boy: 900 }, telefon: { en: 390, boy: 844, telefon: true }, 'telefon-dar': { en: 360, boy: 740, telefon: true, once: GENIS_YAZI }, tablet: { en: 820, boy: 1180, telefon: true }, 'tablet-yan': { en: 1180, boy: 820, telefon: true } };
+const istenen = process.argv.slice(2).filter((ad) => BOYUTLAR[ad]);
+await Promise.all((istenen.length ? istenen : Object.keys(BOYUTLAR)).map((ad) => gez(ad, BOYUTLAR[ad])));
 s.kapat();
 console.log(sorunlar.length ? `Ekran denetimi: ${sorunlar.length} sorun\n- ${sorunlar.join('\n- ')}` : 'Ekran denetimi: sorun yok');
 console.log(`Görüntüler: ${CIKTI}`);

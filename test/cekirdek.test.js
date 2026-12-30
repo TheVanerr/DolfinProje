@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { acikIsler, alanYaz, ara, aySayfasi, birlestir, gecikti, isGruplari, kalanSure, kapakFotosu, kararlar, modelinKararlari, katilanlar, kisiListesi, metneCevir, projeKimligi, sade, sonHareket, sorumlular, toplantiGunleri, toplantiSaati, toplantiSil, toplantiYaz, yeniProje } from '../js/cekirdek.js';
+import { acikIsler, alanYaz, ara, aySayfasi, birlestir, gecikti, isGruplari, kalanSure, kapakFotosu, kararlar, modelinKararlari, katilanlar, kisiListesi, metneCevir, projeKimligi, sade, sonHareket, sorumlular, toplantiGunleri, toplantiSaati, toplantiSil, toplantiYaz, yeniProje, cevapEkle, fotograflar, onayDurumu, onayListesi, ONAYLAR, surumEkle } from '../js/cekirdek.js';
 
 const karar = (id, metin, ek) => ({ id, tarih: '2026-01-01', metin, olusturma: '2026-01-01T10:00:00.000Z', ...ek });
 const proje = (ek) => ({ ...yeniProje({ seriNo: '1234567', firma: 'Örnek A', model: 'KBN 1B' }), ...ek });
@@ -186,4 +186,90 @@ test('aynı modelin öteki projelerdeki kararları, yenisi üstte', () => {
   const bu = p('a', 'KBN 1B', ['karar', 'kendi', '2026-01-05']);
   const hepsi = [bu, p('b', 'kbn-1b', ['karar', 'eski', '2026-01-01'], ['not', 'not', '2026-01-02']), p('c', 'KBN 1B', ['karar', 'yeni', '2026-01-03']), p('d', 'KBN 2', ['karar', 'başka', '2026-01-04'])];
   assert.deepEqual(modelinKararlari(hepsi, bu).map((x) => x.kayit.metin), ['yeni', 'eski']);
+});
+
+/* ── Onaylar ── */
+
+const UYELER = [['u1', 'Ali', 'ali@example.com'], ['u2', 'Ayşe', 'ayse@example.com'], ['u3', 'Murat', null]].map(([id, ad, hesap]) => ({ id, ad, hesap, olusturma: '2026-01-01T10:00:00.000Z' }));
+const [KIMLIK, , TASIMA] = ONAYLAR;
+const son = (p, tur) => p.onaylar.find((o) => o.id === tur).surumler.at(-1);
+const cevapla = (p, tur, uye, sonuc, yazan = UYELER.find((u) => u.id === uye).hesap, metin = '') => { cevapEkle(p, son(p, tur), { uye, sonuc, metin }); return Object.assign(son(p, tur).cevaplar.at(-1), { yazan }); };
+const etiketli = (id = 's1', onaylayanlar = 'u1, u2') => {
+  const p = proje();
+  p.fotograflar.push({ id: `f-${id}`, surum: id, ozet: 'aa', ad: 'etiket.png', olusturma: '2026-01-01T10:00:00.000Z' });
+  surumEkle(p, 'kimlik', id, { onaylayanlar });
+  son(p, 'kimlik').yazan = 'ayse@example.com';
+  return p;
+};
+const durum = (p, tur = KIMLIK, ben) => onayDurumu(p, tur, UYELER, ben);
+
+test('onay: seçilen herkes onaylayınca hazır olur, düzeltme isteyen durdurur', () => {
+  const p = etiketli();
+  assert.equal(durum(proje()).durum, 'yok');
+  assert.deepEqual([durum(p).durum, durum(p, KIMLIK, 'ali@example.com').beklenen, durum(p, KIMLIK, 'yok@example.com').beklenen], ['bekliyor', 'onay', '']);
+  cevapla(p, 'kimlik', 'u1', 'onay');
+  assert.deepEqual([durum(p).durum, durum(p).onay, durum(p, KIMLIK, 'ali@example.com').beklenen], ['bekliyor', 1, '']);
+  const red = cevapla(p, 'kimlik', 'u2', 'duzeltme', undefined, 'Gerilim 400 V olacak');
+  assert.deepEqual([durum(p).durum, durum(p, KIMLIK, 'ayse@example.com').beklenen, durum(p, KIMLIK, 'ali@example.com').beklenen], ['duzeltme', 'surum', '']);
+  alanYaz(red, { silindi: true }); // cevabını geri aldı
+  assert.equal(durum(p, KIMLIK, 'ayse@example.com').beklenen, 'onay');
+  cevapla(p, 'kimlik', 'u2', 'onay');
+  assert.equal(durum(p).durum, 'hazir');
+  assert.equal(fotograflar(p).length, 0); // onay dosyası toplantı fotoğraflarına karışmaz
+});
+
+test('onay: başkasının adına, başka içerik için ya da sonradan değiştirilmiş cevap sayılmaz', () => {
+  const p = etiketli('s1', 'u1, u2, u3');
+  cevapla(p, 'kimlik', 'u2', 'onay', 'ali@example.com');
+  cevapla(p, 'kimlik', 'u3', 'onay', 'ali@example.com'); // hesabı olmayan üye adına
+  assert.equal(durum(p).onay, 0);
+  const c = cevapla(p, 'kimlik', 'u1', 'onay');
+  assert.equal(durum(p).onay, 1);
+  c.degistiren = 'ayse@example.com';
+  assert.equal(durum(p).onay, 0);
+  delete c.degistiren;
+  p.fotograflar[0].ozet = 'bb'; // dosya değişti
+  assert.equal(durum(p).onay, 0);
+  p.fotograflar[0].ozet = 'aa';
+  son(p, 'kimlik').aciklama = 'başka';
+  assert.equal(durum(p).onay, 0);
+  delete son(p, 'kimlik').aciklama;
+  delete c.yazan; // henüz gönderilmedi: yalnız bu cihazdakinindir
+  assert.deepEqual([durum(p, KIMLIK, 'ali@example.com').onay, durum(p, KIMLIK, 'ayse@example.com').onay], [1, 0]);
+});
+
+test('onay: yeni sürüm baştan onaylanır, eskisi geçmişte kalır; geri çekilen sürümün numarası başkasına geçmez', () => {
+  const p = etiketli();
+  cevapla(p, 'kimlik', 'u1', 'onay');
+  cevapla(p, 'kimlik', 'u2', 'onay');
+  const ekle = (id, an) => { surumEkle(p, 'kimlik', id, { onaylayanlar: 'u1' }); son(p, 'kimlik').olusturma = an; };
+  ekle('s2', '2099-01-01T00:00:00.000Z');
+  assert.deepEqual([durum(p).durum, durum(p).no, durum(p).eskiler.map((e) => [e.no, e.durum])], ['bekliyor', 2, [[1, 'hazir']]]);
+  son(p, 'kimlik').silindi = true;
+  assert.deepEqual([durum(p).no, durum(p).durum, durum(p).eskiler.length], [1, 'hazir', 0]);
+  ekle('s3', '2099-01-02T00:00:00.000Z');
+  assert.deepEqual([durum(p).no, durum(p).eskiler.length], [3, 1]);
+});
+
+test('onay: iki cihaz aynı türe ayrı ayrı sürüm ve cevap yazarsa tek kayıtta birleşir', () => {
+  const p = proje();
+  const a = structuredClone(p);
+  const b = structuredClone(p);
+  surumEkle(a, 'tasima', 's1', { onaylayanlar: 'u1', boy: 4200, en: 1800, yukseklik: 2300, tasima: 'Tır' });
+  surumEkle(b, 'tasima', 's2', { onaylayanlar: 'u1' });
+  const c = birlestir(a, b);
+  assert.equal(c.onaylar.length, 1);
+  assert.deepEqual(new Set(c.onaylar[0].surumler.map((s) => s.id)), new Set(['s1', 's2']));
+  const d = structuredClone(c);
+  const s = (x) => x.onaylar[0].surumler.find((y) => y.id === 's1');
+  cevapEkle(c, s(c), { uye: 'u1', sonuc: 'onay' });
+  cevapEkle(d, s(d), { uye: 'u2', sonuc: 'onay' });
+  assert.equal(s(birlestir(c, d)).cevaplar.length, 2);
+  assert.ok(sonHareket(c) >= s(c).cevaplar[0].olusturma);
+  assert.equal(durum(c, TASIMA).kisiler[0].uye.ad, 'Ali');
+});
+
+test('onay listesi: benden beklenen üstte, tamamlanan proje görünmez', () => {
+  const l = onayListesi([proje({ id: 'yeni', olusturma: '2099-01-01T00:00:00.000Z' }), { ...etiketli(), id: 'bekleyen' }, proje({ id: 'biten', bitti: '2026-01-02' })], UYELER, 'ali@example.com');
+  assert.deepEqual(l.map((x) => [x.proje.id, x.benden, x.hazir, x.onaylar.length]), [['bekleyen', 1, 0, 3], ['yeni', 0, 0, 3]]);
 });

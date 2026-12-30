@@ -15,6 +15,10 @@ export function fotoTuru(dosya) {
   return tip ? { tip, uzanti: UZANTI[tip] } : null;
 }
 
+/** Onaya gönderilebilen dosya: fotoğraf türleri ve PDF */
+export const pdfMi = (kayit) => kayit.uzanti === 'pdf';
+export const tasarimTuru = (dosya) => (dosya.type === 'application/pdf' || /\.pdf$/i.test(dosya.name) ? { tip: 'application/pdf', uzanti: 'pdf' } : fotoTuru(dosya));
+
 /** Küçük resim ve ölçüler; tarayıcı bu türü açamıyorsa (ör. Windows'ta HEIC) null, orijinal yine saklanır */
 export async function kucukResim(dosya) {
   const adres = URL.createObjectURL(dosya);
@@ -159,7 +163,7 @@ export function bakiciKur(kok, { kucukAdres, orijinal, kapat, git, indir, sil, k
       ad.textContent = foto.ad || tarihSaat(foto.olusturma);
       bilgi.textContent = [tarihSaat(foto.olusturma), boyutYaz(foto.boyut), foto.en && `${foto.en} × ${foto.boy}`].filter(Boolean).join(' · ');
       kapakBtn.style.color = kapakMi ? 'var(--warn)' : '';
-      kapakBtn.hidden = silBtn.hidden = !yazabilir();
+      kapakBtn.hidden = silBtn.hidden = !yazabilir() || !!foto.surum; // onaya gönderilen dosya buradan değişmez
       if (ayni) return;
       temizle();
       sifirla();
@@ -175,7 +179,7 @@ export function bakiciKur(kok, { kucukAdres, orijinal, kapat, git, indir, sil, k
         deneme.src = yeni;
         try { await deneme.decode(); } catch {
           URL.revokeObjectURL(yeni);
-          if (hala()) notYaz(`Bu tarayıcı ${foto.uzanti.toUpperCase()} fotoğrafı gösteremiyor. Orijinali indirip açabilirsiniz.`);
+          if (hala()) notYaz(`Bu tarayıcı ${foto.uzanti.toUpperCase()} dosyasını gösteremiyor. Orijinali indirip açabilirsiniz.`);
           return;
         }
         if (!hala()) { URL.revokeObjectURL(yeni); return; }

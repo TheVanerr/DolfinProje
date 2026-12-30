@@ -293,7 +293,7 @@ test('alınmayan bir fotoğraf kararları ve öteki fotoğrafları durdurmaz', a
   k.doPost = (g) => { const i = JSON.parse(g); return i.islem === 'dosyaBasla' && i.id === kotu.id ? '{"tamam":false,"kod":"GECERSIZ","mesaj":"olmaz"}' : doPost(g); };
   const d = await a.esitle();
   assert.equal(d.durum, 'hata');
-  assert.match(d.mesaj, /1 fotoğraf gönderilemedi: olmaz/);
+  assert.match(d.mesaj, /1 dosya gönderilemedi: olmaz/);
   assert.equal(k.drive.yollar().length, 1);
   k.doPost = doPost;
   await a.hatalariSifirla();

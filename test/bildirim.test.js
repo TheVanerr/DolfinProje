@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDecipheriv, createECDH, createHmac, createPublicKey, randomBytes, verify } from 'node:crypto';
 import { sahteKapi } from './sahte-google.js';
-import { alanYaz, sade, yeniProje } from '../js/cekirdek.js';
+import { alanYaz, cevapEkle, sade, surumEkle, yeniProje } from '../js/cekirdek.js';
 
 const SAHIP = 'sahip@example.com';
 const DK = 60000;
@@ -215,4 +215,39 @@ test('GitHub yanıt vermezse özet kaybolmaz; günlük üst sınır aşılmaz; z
   y.eksikIzin = 'script.scriptapp';
   assert.match(y.doGet(), /izinleri eksik/);
   assert.ok(y.kur(), 'bildirim izni olmadan da giriş çalışır');
+});
+
+test('onay: istenen kişiye, sonucu gönderene haber gider; tek tek onaylar haber verilmez', () => {
+  const k = kapi('2026-12-22T09:00');
+  const [ali, ayse, murat] = [['Ali Örnek', 'ali@example.com'], ['Ayşe Örnek', 'ayse@example.com'], ['Murat Örnek', 'murat@example.com']].map((x) => k.kisi(...x));
+  const an = () => new Date(k.saat()).toISOString();
+  k.yaz({ id: 'ekip-listesi', olusturma: an(), kararlar: [], fotograflar: [], uyeler: [['u1', 'ali'], ['u2', 'ayse'], ['u3', 'murat']].map(([id, ad]) => ({ id, ad, hesap: `${ad}@example.com`, olusturma: an() })) });
+  k.proje();
+  let no = 0;
+  const surum = (oturum, onaylayanlar, tur = 'kimlik') => { const p = structuredClone(k.p); surumEkle(p, tur, `s${no += 1}`, { onaylayanlar }); const s = p.onaylar.find((o) => o.id === tur).surumler.at(-1); s.olusturma = an(); k.yaz(p, oturum); };
+  const cevap = (oturum, uye, sonuc, tur = 'kimlik') => { const p = structuredClone(k.p); const s = p.onaylar.find((o) => o.id === tur).surumler.at(-1); cevapEkle(p, s, { uye, sonuc }); Object.assign(s.cevaplar.at(-1), { id: `c${no += 1}`, olusturma: an() }); k.yaz(p, oturum); };
+  const calis = () => { k.ilerlet(10 * DK); k.itme.gelen.length = 0; k.calis(); const g = [...k.itme.gelen]; const al = (t) => g.filter((x) => x.url === t.adres).map((x) => t.coz(x.govde)); return { ali: al(ali), ayse: al(ayse), murat: al(murat) }; };
+  calis(); // sabah özeti
+
+  surum(murat.oturum, 'u1, u2, u3');
+  let g = calis();
+  assert.deepEqual([g.ali.length, g.ayse.length, g.murat.length], [1, 1, 0]);
+  assert.deepEqual(g.ali[0], { b: 'Onayınız bekleniyor', m: 'Makine kimlik etiketi\n2600101 Örnek', a: `#/p/${k.p.id}/o/kimlik` });
+  cevap(ali.oturum, 'u1', 'onay');
+  assert.deepEqual(calis(), { ali: [], ayse: [], murat: [] });
+  cevap(ayse.oturum, 'u2', 'duzeltme');
+  g = calis();
+  assert.deepEqual([g.ali.length, g.ayse.length, g.murat.map((x) => x.b)], [0, 0, ['Düzeltme istendi']]);
+  // Düzeltilen sürüm; bildirim gitmeden onaylayana sorulmaz
+  surum(murat.oturum, 'u1, u2');
+  cevap(ali.oturum, 'u1', 'onay');
+  surum(murat.oturum, 'u2', 'panel');
+  g = calis();
+  assert.equal(g.ali.length, 0);
+  assert.deepEqual([g.ayse[0].b, g.ayse[0].a, g.ayse[0].m.split('\n').length], ['Onaylar: 2 yeni haber', '#/onay', 2]);
+  // Başkasının adına verilen cevap sonucu değiştirmez
+  cevap(ali.oturum, 'u2', 'onay');
+  assert.deepEqual(calis().murat, []);
+  cevap(ayse.oturum, 'u2', 'onay');
+  assert.deepEqual(calis().murat.map((x) => x.b), ['Üretime hazır']);
 });

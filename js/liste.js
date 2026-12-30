@@ -59,7 +59,7 @@ const iskelet = () => h('div', { class: 'iskelet', role: 'status' }, h('span', {
 
 const BEN_DEGIL = `${AD}_ekipte_yok`;
 /** Ekipte adını henüz seçmemiş kişiye bir kez sorulur: yazdıklarında ve "Benim işlerim"de o ad kullanılır */
-function benKimim() {
+export function benKimim() {
   const { ben } = oturum;
   const bos = ekip.filter((u) => !u.hesap);
   if (!ben || !yazabilir() || !bos.length || ekip.some((u) => u.hesap === ben.e || sade(u.ad) === sade(ben.a)) || localStorage.getItem(BEN_DEGIL)) return '';

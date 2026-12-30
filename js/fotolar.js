@@ -1,8 +1,8 @@
 /* Fotoğrafların ekranlardaki işleri: küçük resim, ekleme, tam ekran bakıcı */
 
 import { boyutYaz, gunOku, h, simge } from './arac.js';
-import { alanYaz, fotograflar, kayitKimligi, simdi } from './cekirdek.js';
-import { bakiciKur, EN_BUYUK, fotoTuru, kucukResim } from './foto.js';
+import { alanYaz, fotograflar, kayitKimligi, simdi, surumDosyalari } from './cekirdek.js';
+import { bakiciKur, EN_BUYUK, fotoTuru, kucukResim, pdfMi } from './foto.js';
 import { bildir, depo, guvenli, yazabilir } from './baglam.js';
 import { eminMisiniz } from './pencere.js';
 
@@ -97,6 +97,14 @@ export function fotoDugmeleri(alinca, yazi) {
     h('button', { type: 'button', class: 'btn foto-sec', title: 'Fotoğraf seç', 'aria-label': 'Fotoğraf seç', onclick: () => galeri.click() }, simge('resim'), yazi)];
 }
 
+export const orijinalIndir = guvenli(async (pid, f) => {
+  const veri = await depo.orijinal(pid, f);
+  if (!veri) throw new Error('Orijinal, eklendiği cihazdan henüz gönderilmedi.');
+  const a = h('a', { href: URL.createObjectURL(new Blob([veri], { type: f.tip })), download: f.ad || `${f.id}.${f.uzanti}` });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+});
+
 /* ── Bakıcı ── */
 
 let bakilan = null; // proje kimliği
@@ -116,19 +124,14 @@ const bakici = bakiciKur(document.getElementById('bakici'), {
     await depo.projeDegistir(bakilan, (p) => alanYaz(p, { kapak: f.id }));
     bildir('Proje kapağı yapıldı');
   }),
-  indir: guvenli(async (f) => {
-    const veri = await depo.orijinal(bakilan, f);
-    if (!veri) throw new Error('Orijinal, eklendiği cihazdan henüz gönderilmedi.');
-    const a = h('a', { href: URL.createObjectURL(new Blob([veri], { type: f.tip })), download: f.ad || `${f.id}.${f.uzanti}` });
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  })
+  indir: (f) => orijinalIndir(bakilan, f)
 });
 
 export const bakiciKapat = () => bakici.gizle();
 /** @param projeden proje sayfasından gelindi: kapatınca geri gidilir. @returns fotoğraf bulunduysa true */
 export function bakiciAc(proje, fid, projeden) {
-  const liste = fotograflar(proje);
+  const { surum } = proje.fotograflar.find((f) => f.id === fid) || {};
+  const liste = surum ? surumDosyalari(proje, { id: surum }).filter((f) => !pdfMi(f)) : fotograflar(proje); // onay dosyası kendi sürümünün resimleriyle
   const foto = liste.find((f) => f.id === fid);
   if (!foto) return false;
   bakilan = proje.id;

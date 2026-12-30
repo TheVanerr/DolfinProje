@@ -1,13 +1,13 @@
 /* Program dosyaları cihazda saklanır, bağlantı yokken de açılır. Önce ağ: internet varken hep yeni sürüm gelir.
    Veri (script.google.com) buradan geçmez. Aynı adreste başka Dolfin uygulamaları da var: yalnız kendi önbelleği silinir. */
 const ON_EK = 'dolfinproje-';
-const ONBELLEK = `${ON_EK}v8`;
+const ONBELLEK = `${ON_EK}v9`;
 const PAYLASILAN = `${ON_EK}paylas`; // galeriden paylaşılan fotoğraflar, js/paylas.js alana kadar
 const AG_BEKLEME = 4000;
 const DOSYALAR = [
   './', 'manifest.webmanifest', 'css/stil.css',
-  'js/app.js', 'js/arac.js', 'js/ayar.js', 'js/baglam.js', 'js/bildirimler.js', 'js/cekirdek.js', 'js/depo.js', 'js/foto.js', 'js/fotolar.js', 'js/giris.js',
-  'js/gunluk.js', 'js/kapi.js', 'js/karar.js', 'js/kisisec.js', 'js/liste.js', 'js/ornek.js', 'js/ortam.js', 'js/paylas.js', 'js/pencere.js', 'js/proje.js', 'js/ses.js', 'js/surum.js', 'js/takvim.js',
+  'js/app.js', 'js/arac.js', 'js/ayar.js', 'js/baglam.js', 'js/bildirimler.js', 'js/cekirdek.js', 'js/cizim.js', 'js/depo.js', 'js/foto.js', 'js/fotolar.js', 'js/giris.js',
+  'js/gunluk.js', 'js/kapi.js', 'js/karar.js', 'js/kisisec.js', 'js/liste.js', 'js/onay.js', 'js/ornek.js', 'js/ortam.js', 'js/paylas.js', 'js/pencere.js', 'js/proje.js', 'js/ses.js', 'js/surum.js', 'js/takvim.js',
   'js/testkapi.js', 'js/testmodu.js', 'js/tutanak.js', 'js/yardim.js', 'js/yerel.js', 'js/yukle.js',
   'assets/font/barlow-regular.woff2', 'assets/font/barlow-medium.woff2', 'assets/font/barlow-semibold.woff2', 'assets/font/barlow-bold.woff2',
   'assets/dolfin.png', 'assets/karekod.svg', 'assets/rozet-96.png', 'assets/simge.svg', 'assets/simge-180.png', 'assets/simge-192.png', 'assets/simge-512.png', 'assets/simge-maskeli-512.png'

@@ -5,9 +5,9 @@ import { adlar, sade, tekAdlar } from './cekirdek.js';
 
 export const ayniAd = (a, b) => sade(a) === sade(b);
 
-/** buyuk: yuvarlak büyük düğmeler (katılanlar); yoksa küçük (sorumlu) · herkes: hepsini seçen düğme
+/** buyuk: yuvarlak büyük düğmeler (katılanlar); yoksa küçük (sorumlu) · herkes: hepsini seçen düğme · baska: listede olmayan ad yazılabilir
     degisti(fn): seçili adlar listesini fn ile değiştirir. @returns { kutu, ciz(bilinen adlar, seçili adlar, ekip) } */
-export function kisiSecici({ buyuk = false, herkes = false, yazi, degisti }) {
+export function kisiSecici({ buyuk = false, herkes = false, baska = true, yazi, degisti }) {
   const liste = h('div', { class: buyuk ? 'yuzler' : 'cipler', role: 'group', 'aria-label': yazi });
   const yeni = h('input', { class: 'girdi', maxLength: 120, autocomplete: 'off', placeholder: 'Ad yazıp Enter; birden çoksa virgülle', 'aria-label': 'Listede olmayan kişi' });
   const satir = h('div', { class: 'yeni-kisi', hidden: true }, yeni, h('button', { type: 'button', class: 'btn', onclick: () => ekle() }, 'Ekle'));
@@ -43,7 +43,7 @@ export function kisiSecici({ buyuk = false, herkes = false, yazi, degisti }) {
       }, s ? h('span', { class: 'avatar' }, simge('tik')) : avatar(ad), buyuk ? [h('b', {}, on), h('small', {}, soy.join(' '))] : h('b', {}, kisa(ad, hepsi)));
     }),
     ...(herkes && ekip.length > 1 ? [ek('kisiler', 'Herkes', () => degisti((l) => (tam ? l.filter((x) => !ekip.some((e) => ayniAd(e, x))) : tekAdlar([...l, ...ekip]))), String(tam))] : []),
-    ek('arti', 'Başka', () => { satir.hidden = !satir.hidden; if (!satir.hidden) yeni.focus(); }));
+    ...(baska ? [ek('arti', 'Başka', () => { satir.hidden = !satir.hidden; if (!satir.hidden) yeni.focus(); })] : []));
   }
   return { kutu: h('div', { class: 'kisi-sec' }, liste, satir), ciz };
 }

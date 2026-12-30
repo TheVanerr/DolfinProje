@@ -31,7 +31,8 @@ const CIZIM = {
   telefon: 'M6 2.500h8v15H6zM9 15h2', tablo: 'M3.500 4h13v12h-13zM3.500 8h13M3.500 12h13M8 4v12',
   yardim: 'M10 3a7 7 0 100 14 7 7 0 000-14zM7.900 8.200a2.100 2.100 0 114.200 0c0 1.400-2.100 1.700-2.100 3.100M10 13.600v.01',
   zil: 'M5 14V9a5 5 0 0110 0v5l1.500 1.500h-13zM8.300 17.200a2 2 0 003.400 0M10 2.500V4',
-  takvim: 'M3.500 5h13v11.500h-13zM3.500 8.500h13M7 3v3.500M13 3v3.500'
+  takvim: 'M3.500 5h13v11.500h-13zM3.500 8.500h13M7 3v3.500M13 3v3.500',
+  onay: 'M7.5 3.5h5v3.5l-1 3.5h4v4h-11v-4h4l-1-3.5zM4.5 17h11'
 };
 export function simge(ad) {
   const NS = 'http://www.w3.org/2000/svg';
@@ -87,7 +88,7 @@ export function yaprak(gun) {
 let genis = null;
 let aracYeri = null;
 export function ustArac(dugum, kart) {
-  genis = genis || matchMedia('(min-width: 1181px)');
+  genis = genis || matchMedia('(min-width: 1281px)');
   const ust = document.getElementById('ust-arac');
   if (aracYeri) genis.removeEventListener('change', aracYeri);
   ust.replaceChildren();

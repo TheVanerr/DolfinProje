@@ -17,9 +17,11 @@
 | `js/kapi.js`, `js/baglam.js` | Kapıyla konuşma; oturum, yetki, bildirim |
 | `js/ortam.js` | Kayıtların adı (`AD`) ve test modu; depolama adı başka yerde elle yazılmaz |
 | `js/testmodu.js`, `js/testkapi.js`, `js/ornek.js` | `?test`: test çubuğu, kapının tarayıcıdaki benzeri, örnek veri |
+| `araclar/gercek.js` | `?test=gercek` (`DENEME`, yalnız localhost): yandaki `DolfinProje-veri` klasöründen okunan kopya. O klasöre yazılmaz, veri bu depoya girmez |
 | `js/gunluk.js`, `js/surum.js` | Hata günlüğü ve sorun raporu; yayındaki sürüm (yayınlama komutu yazar) |
 | `js/app.js` | Adresler (`#/…`), durum göstergesi, açılış |
 | `js/liste.js`, `js/proje.js`, `js/karar.js`, `js/tutanak.js`, `js/pencere.js`, `js/giris.js`, `js/fotolar.js`, `js/foto.js`, `js/kisisec.js`, `js/takvim.js`, `js/yardim.js` | Ekranlar |
+| `js/onay.js`, `js/cizim.js` | Onaylar: sayfa, proje penceresindeki sekme, onaya gönderme paneli; ölçekli makine çizimi ve boş görünümler |
 | `js/bildirimler.js` | Telefona bildirim: açma, tercih, mesai saatleri. Gönderen `kapi/Kod.gs` > `zamanla`, gösteren `sw.js` |
 | `js/ses.js` | Sesle yazma (tarayıcının konuşma tanıması) |
 | `js/yukle.js`, `js/paylas.js` | Uygulama olarak yükleme, simge sayısı, ekranı açık tutma; galeriden paylaşılan fotoğraf (`sw.js` ile) |
@@ -28,7 +30,7 @@
 
 - Var olan kaydın alanı yalnız `alanYaz` ile değişir: `an` damgasını o yazar, yoksa değişiklik birleştirmede kaybolur. Kayıt silinmez, `silindi: true` işaretlenir.
 - Birleştirme kuralı iki yerde yazılıdır (`js/cekirdek.js` > `birlestir`, `kapi/Kod.gs` > `birlestir_`). Biri değişirse öteki de değişir; `test/kapi.test.js` ikisini karşılaştırır.
-- Kapı kayıtları birleştirirken alanların anlamını bilmez (yalnız bildirimler `tur`, `sorumlu`, `termin`, `yapildi` alanlarını okur): karara ya da projeye yeni alan eklemek kapıyı yeniden dağıtmayı gerektirmez. `yazan`, `degistiren` ve `yapan` alanlarını yalnız kapı yazar.
+- Kapı kayıtları birleştirirken alanların anlamını bilmez (yalnız bildirimler `tur`, `sorumlu`, `termin`, `yapildi` ile onay alanlarını, `yetkiKisitla_` de aşağıdaki yetkileri okur): karara ya da projeye yeni alan eklemek kapıyı yeniden dağıtmayı gerektirmez. `yazan`, `degistiren` ve `yapan` alanlarını yalnız kapı yazar.
 - Bildirim yalnız mesai saatlerinde gider (kullanıcı kararı): saat denetimi `zamanla_`'nın ilk satırlarındadır, mesai dışında tek istisna kişinin kendi istediği denemedir. Beklenmeyen fatura istenmiyor: önce gönderildi diye işaretlenir sonra gönderilir, başarısız olan yeniden denenmez, günde `GUNLUK_EN` aşılmaz.
 - Bildirimin imzası ve şifresi `Kod.gs`'te elle yazılıdır (Apps Script'te P-256 ve AES yok); `test/bildirim.test.js` Node'un kriptosuyla doğrular. İşin sahibi addan bulunur: `sade_` ile `js/cekirdek.js` > `sade` aynı kalmalıdır. Kişinin adresi bildirim sunucusuna gönderilmez.
 - `VAPID` özelliği silinirse bütün cihazlar bildirimi yeniden açmak zorunda kalır.
@@ -43,13 +45,16 @@
 - Görünüm açık gri zeminde beyaz kartlardır (kullanıcı kararı; DOCX / BOMX'in koyu temasından ayrıdır): yazı yalnız kartın ya da pencerenin içinde durur. Belirteçler `css/stil.css` > `:root`. Kırmızı yalnız logo, etkin sekme ve ana eylemdedir ("Yeni proje", "Projeyi ekle"); seçili olan petrol mavisidir, düğme düz renktir. Takvim yaprağı (`yaprak`), yuvarlak baş harfler (`avatar`) ve kartın gri alt şeridi bütün ekranlarda aynıdır.
 - Toplantılar projenin ayrıntısını konuşmak içindir, iş takibi ikincildir (kullanıcı kararı): Projeler ekranında ve proje penceresinde geciken, kalan süre ya da ilerleme gösterilmez. Geri sayım ve gecikme yalnız Yapılacaklar'dadır (`kararBilgisi(…, { sayacli: true })`), koyu kehribardır (`--gec`) ve yazıyla da söylenir.
 - Proje kartında cümle olmaz, yalnız genel bilgi durur (kullanıcı kararı): seri no en baskın, firma ikinci; altta son toplantının yaprağı, toplantı ve karar sayısı, katılanlar. Konuşulanlar kart açılınca okunur; aramada bulunan kayıt istisnadır. Eşitleme listeyi sık sık yeniden çizer: kartlar kimliğiyle yerinde güncellenir (`kartListesi`), yoksa odak ve hareket kaybolur.
-- Üstte tek çubuk vardır (kullanıcı kararı): logo, sekmeler, sayfanın araçları, durum. Araçlar `ustArac` ile konur; 1180 px ve altında sayfa başındaki karta iner, telefonda sekmeler alta geçer.
+- Üstte tek çubuk vardır (kullanıcı kararı): logo, sekmeler, sayfanın araçları, durum. Araçlar `ustArac` ile konur; 1280 px ve altında sayfa başındaki karta iner, telefonda sekmeler alta geçer.
 - Proje ayrı sayfa değil, listenin üstünde açılan penceredir (`#/p/…`): solda proje ve toplantı günleri, sağda seçili toplantı. Arkadaki liste yerinde kalır; Esc ya da dışına basınca kapanır, odak karta döner.
 - Yazı tipi Barlow'dur (`assets/font/`, dışarıdan yüklenmez). Yalnız Latin ve Türkçe harfleri taşır; alt alta gelen sayıda `tabular-nums` kullanılır.
 - Hareket 150-250 ms sürer, yalnız `transform` ve `opacity` ile yapılır; hareketi azaltmak isteyen cihazda (`azHareket`) olmaz.
 - Yeni proje yandan açılan paneldedir (`pencere(…, { yan: true })`), kaydedince listede kalınır ve bildirimden projeye geçilir.
 - Toplantıda yazılan her satır `kararlar` listesindedir, `tur` alanı ayırır: `not`, `karar`, `is`. Türü olmayan eski kayıt iştir (`turu()`); açık ve gecikmiş sayılan yalnız iştir.
 - Toplantı ekibi `ekip-listesi` kimlikli tek kayıttır, projelerle birlikte eşitlenir (`depo.ekip`, `depo.ekipDegistir`); `depo.projeler()` onu vermez. Gerçek adlar yalnız orada durur, koda yazılmaz. Üyenin `hesap` alanı giriş adresidir, `kisiAdi` adı oradan alır.
+- Onaylar (kullanıcı kararı): kimlik etiketi, panel etiketi, boyut ve taşınma şekli (`ONAYLAR`); seçilen herkes onaylayınca "Üretime hazır". Kayıt: `proje.onaylar[tür].surumler[].cevaplar[]`, durum hep `onayDurumu` ile hesaplanır, kaydedilmez. Tasarımın dosyası `fotograflar`dadır, `surum` alanıyla ayrılır.
+- Cevap ancak üyenin kendi hesabından yazıldıysa (`yazan === uye.hesap`) ve içeriğin özeti (`surumImzasi`) tutuyorsa geçerlidir: sürümün onaylanan alanı değişirse onay düşer. Sürüme alan eklenince özete de girip girmeyeceğine bakılır.
+- Yetki (kullanıcı kararı): projeyi yalnız yönetici siler; şimdilik tek yönetici kullanıcının kendisidir. Yazar başkasının giriş adresini, sürümünü ve cevabını değiştiremez. Kapı bunu reddetmez, eski hâline çevirir (`yetkiKisitla_`; `js/testkapi.js` aynı kuralı uygular).
 - Tarih ve saat `js/takvim.js` ile seçilir, `<input type="date">` kullanılmaz (kullanıcı kararı). Saat toplantının `saat` alanıdır.
 - Termin saatsizdir, süre o günün sonunda dolar: `gecikti` ve geri sayım (`kalanSure`) aynı anı kullanır.
 - Silme (kullanıcı kararı): toplantı ve proje `cumleyleSil` (cümle aynen yazılır), fotoğraf `eminMisiniz`; hepsinin ardından "Geri al".
@@ -64,7 +69,8 @@
 |---|---|
 | `node araclar/sunucu.js --acma` | Yerel sunucu (8370): `/?test` örnek veri, `/` gerçek `Kod.gs` taklit Google üzerinde. Kaydedince sayfa yenilenir |
 | `dene.cmd` | Kullanıcının çift tıklayıp denediği: aynı sunucu, test modu gizli pencerede (`--gizli`), kapanınca denenenler silinir |
-| `node araclar/yayinla.js --denetle` | Testler ve ekran denetimi birlikte, yaklaşık 10 saniye |
+| `dene-gercek.cmd` | Aynısı gerçek verilerin kopyasıyla (`--gercek`), olağan pencerede; yazılanlar tarayıcıda kalır, "Gerçek verileri yeniden al" sıfırlar |
+| `node araclar/yayinla.js --denetle` | Testler ve ekran denetimi birlikte, yarım dakika kadar. Tek boyut: `node araclar/ekran.js telefon` |
 | `node araclar/yayinla.js "ne değişti"` | Denetler, sızıntı arar, sürümü yazar, commit ve push yapar, yayına çıkmasını bekler |
 | `node araclar/yayinla.js --geri` | Son yayını geri alır |
 | `node araclar/kur.js` | Kapıyı Google'da kurar ya da günceller (clasp; oturumu `~/.dolfinproje` içinde). Tarayıcıda izin sayfaları açar, kullanıcı başındayken çalıştırılır |
